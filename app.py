@@ -220,6 +220,7 @@ class RecetaModel(db.Model):
     nombre_paciente = db.Column(db.String(150), nullable=False)
     nombre_medico = db.Column(db.String(150), nullable=False)
     fecha = db.Column(db.String(50), nullable=False)
+    contenido_receta = db.Column(db.Text, default="")
     estado = db.Column(db.String(50), default="Emitida")
     fecha_dispensacion = db.Column(db.String(50), nullable=True)
 
@@ -293,7 +294,8 @@ with app.app_context():
         "ALTER TABLE protocolos_biologics ADD COLUMN IF NOT EXISTS datos_json TEXT",
         "ALTER TABLE protocolos_annovator ADD COLUMN IF NOT EXISTS datos_json TEXT",
         "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS telefono VARCHAR(40) DEFAULT ''",
-        "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS fecha_turno VARCHAR(20) DEFAULT ''"
+        "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS fecha_turno VARCHAR(20) DEFAULT ''",
+        "ALTER TABLE recetas ADD COLUMN IF NOT EXISTS contenido_receta TEXT DEFAULT ''"
     ]:
         try:
             db.session.execute(db.text(sql))
@@ -400,6 +402,34 @@ USUARIOS_DB = {
         "especialidad": "Gestión de Caja y Ventas"
     }
 }
+
+FIRMAS_RECETA_DB = {
+    "pedro.calabrese": {
+        "nombre_firma": "Dr. Pedro Calabrese Moro",
+        "especialidad": "Ortopedia y Traumatología",
+        "registro": "RP: 5661"
+    }
+}
+
+def obtener_datos_profesional(nombre_medico, paciente=None):
+    nombre_final = (nombre_medico or "").strip()
+    especialidad = ""
+    registro = ""
+
+    for user_key, info in USUARIOS_DB.items():
+        if info.get("nombre") == nombre_medico:
+            firma_cfg = FIRMAS_RECETA_DB.get(user_key, {})
+            nombre_final = (firma_cfg.get("nombre_firma") or nombre_final).strip()
+            especialidad = (firma_cfg.get("especialidad") or info.get("especialidad") or "").strip()
+            registro = (firma_cfg.get("registro") or "").strip()
+            break
+
+    if not registro and paciente:
+        reg_pac = (getattr(paciente, "reg_profesional", "") or "").strip()
+        if reg_pac:
+            registro = reg_pac if reg_pac.upper().startswith("RP:") else f"RP: {reg_pac}"
+
+    return nombre_final, especialidad, registro
 
 def verificar_sesion_y_rol(roles_permitidos=None, es_json=False):
     data_json = request.get_json(silent=True) if request.is_json else {}
@@ -2245,6 +2275,8 @@ def imprimir_receta(id_paciente):
         texto_base = p.receta_texto or ''
         
     nombre_medico = session.get(f'nombre_{token}', 'Dr. Pedro Calabrese')
+    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
+
     id_receta = str(uuid.uuid4())
     url_validacion = f"{request.host_url}validar/{id_receta}"
     
@@ -2263,6 +2295,7 @@ def imprimir_receta(id_paciente):
         nombre_paciente=p.nombre,
         nombre_medico=nombre_medico,
         fecha=datetime.date.today().strftime('%d/%m/%Y'),
+        contenido_receta=texto_base,
         estado="Emitida"
     )
     db.session.add(nueva_receta)
@@ -2273,11 +2306,64 @@ def imprimir_receta(id_paciente):
     
     return render_template('receta_membretada.html', 
                            p=p, 
-                           nombre_usuario=nombre_medico,
+                           nombre_usuario=nombre_firma_medico,
+                           especialidad_medico=especialidad_medico,
+                           reg_profesional_medico=reg_profesional_medico,
                            qr_base64=qr_base64,
                            texto_imprimir=texto_imprimir,
                            formato=formato,
                            auto_print=True)
+
+@app.route('/medico/reimprimir-receta/<id_receta>', methods=['GET'])
+def reimprimir_receta(id_receta):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+
+    formato = (request.args.get('formato') or 'A5').upper()
+    if formato not in ('A5', 'A4'):
+        formato = 'A5'
+
+    receta = RecetaModel.query.filter_by(id_receta=id_receta).first()
+    if not receta:
+        return "Receta no encontrada", 404
+
+    p = PacienteModel.query.filter_by(id=receta.id_paciente).first()
+    if not p:
+        return "Paciente no encontrado", 404
+
+    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(receta.nombre_medico, p)
+
+    url_validacion = f"{request.host_url}validar/{receta.id_receta}"
+    qr = qrcode.QRCode(box_size=5, border=3)
+    qr.add_data(url_validacion)
+    qr.make(fit=True)
+    img_qr = qr.make_image(fill_color="black", back_color="white")
+
+    buffer = io.BytesIO()
+    img_qr.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+    texto_base = receta.contenido_receta or p.receta_texto or ''
+    texto_receta_html = html.escape(texto_base).replace('\n', '<br>')
+    texto_imprimir = (
+        f"<b>INDICACIONES Y PRESCRIPCIÓN MÉDICA ({formato}) — Emitida el {html.escape(receta.fecha)}:</b><br><br>"
+        f"{texto_receta_html}"
+    )
+
+    auto_print = request.args.get('imprimir') == '1'
+
+    return render_template(
+        'receta_membretada.html',
+        p=p,
+        nombre_usuario=nombre_firma_medico,
+        especialidad_medico=especialidad_medico,
+        reg_profesional_medico=reg_profesional_medico,
+        qr_base64=qr_base64,
+        texto_imprimir=texto_imprimir,
+        formato=formato,
+        auto_print=auto_print
+    )
 
 @app.route('/validar/<id_receta>', methods=['GET', 'POST'])
 def validar_receta(id_receta):
@@ -2463,6 +2549,7 @@ def generar_orden_lab():
         return "Paciente no encontrado", 404
         
     nombre_medico = session.get(f'nombre_{token}', 'Dr. Pedro Calabrese')
+    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
     
     if estudio_libre:
         estudios_seleccionados.append(f"{estudio_libre}")
@@ -2498,7 +2585,9 @@ def generar_orden_lab():
     
     return render_template('receta_membretada.html', 
                            p=p, 
-                           nombre_usuario=nombre_medico,
+                           nombre_usuario=nombre_firma_medico,
+                           especialidad_medico=especialidad_medico,
+                           reg_profesional_medico=reg_profesional_medico,
                            qr_base64=qr_base64,
                            texto_imprimir=texto_orden,
                            formato='A5',
