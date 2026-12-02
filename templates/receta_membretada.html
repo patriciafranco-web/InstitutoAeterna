@@ -136,9 +136,14 @@
             </div>
         </div>
 
-        <div style="text-align: center; border-top: 1px solid #333; width: 130px; padding-top: 4px; font-size: 10.5px; font-weight: bold;">
+        <div style="text-align: center; border-top: 1px solid #333; min-width: 155px; max-width: 220px; padding-top: 4px; font-size: 10.5px; font-weight: bold;">
             {{ nombre_usuario }}<br>
-            <span style="font-size: 9.5px; font-weight: normal; color: #555;">Reg. Prof. MSPBS</span>
+            {% if especialidad_medico %}
+            <span style="font-size: 9px; font-weight: 600; color: #800020; display: block; margin-top: 1px;">{{ especialidad_medico }}</span>
+            {% endif %}
+            {% if reg_profesional_medico %}
+            <span style="font-size: 9px; font-weight: normal; color: #555; display: block; margin-top: 1px;">{{ reg_profesional_medico }}</span>
+            {% endif %}
         </div>
     </div>
 
