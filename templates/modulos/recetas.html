@@ -1,110 +1,179 @@
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-    <a href="/?token={{ token }}&rol=medico&seccion=agenda_medico" class="btn" style="background: var(--card-bg); color: var(--accent); border: 1px solid var(--accent); width: auto; text-decoration: none; font-size: 11.5px;">← VOLVER A MI AGENDA</a>
-    <div style="display: flex; align-items: center; gap: 15px;">
-        <button class="btn" style="background: var(--success); color: #fff; padding: 8px 16px; font-size: 11.5px; width: auto;" onclick="enviarLinkWhatsApp('{{ p.nombre }}', '{{ p.id }}')">ENVIAR WHATSAPP AL PACIENTE</button>
-        <span style="font-size: 13px; font-weight: 600; color: var(--accent);">Paciente en Atención: <b>{{ p.nombre }} ({{ p.edad }} años)</b></span>
-    </div>
-</div>
+<style>
+    /* Estilos de impresión directa (A5 y A4) */
+    @media print {
+        body[data-print-formato="A5"] {
+            --print-page-size: A5;
+            --print-margin: 8mm;
+        }
+        body[data-print-formato="A4"] {
+            --print-page-size: A4;
+            --print-margin: 12mm;
+        }
 
-<!-- SELECCIÓN DE PLANTILLAS REUTILIZABLES -->
-<div class="box" style="margin-bottom: 20px; background: rgba(128, 0, 32, 0.02); border: 1px solid var(--accent);">
-    <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; margin-top: 0; margin-bottom: 10px;">📂 Plantillas & Recetas Frecuentes Guardadas</h4>
-    <div style="display: flex; gap: 12px; align-items: center;">
-        <select id="selectPlantillaReceta" class="form-control" style="font-size: 12px; flex: 1;" onchange="cargarPlantillaReceta(this)">
-            <option value="">-- Seleccione una receta guardada para reutilizar con 1 clic --</option>
-            {% for pl in plantillas_recetas %}
-            <option value="{{ pl.contenido | e }}">{{ pl.nombre_plantilla }}</option>
-            {% endfor %}
-        </select>
-    </div>
-</div>
+        /* Ocultar todo lo que no sea la receta imprimible */
+        body > *:not(#areaImpresionReceta) {
+            display: none !important;
+        }
 
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
-    <div class="box" style="margin-bottom: 0;">
-        <h3 style="color: var(--accent); font-size: 13px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 15px;">Editor Libre de Receta Médica</h3>
-        <p style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 15px;">Escriba o pegue libremente las prescripciones, dosis e indicaciones.</p>
-        
-        <form action="/api/medico/guardar-receta-texto?token={{ token }}" method="POST">
-            <input type="hidden" name="id_paciente" value="{{ p.id }}">
-            <div class="form-group">
-                <label style="font-size: 11.5px; font-weight: bold; color: var(--text-secondary); margin-bottom: 6px; display: block;">Contenido de la Prescripción:</label>
-                <textarea name="receta_texto" id="inputRecetaTexto" class="form-control" rows="10" style="font-size: 13px; line-height: 1.6; resize: vertical;" oninput="actualizarPrevisualizacion(this.value)">{{ p.receta_texto }}</textarea>
+        /* Si este bloque está dentro de un contenedor principal, ocultar hermanos y barras */
+        .no-print,
+        header,
+        nav,
+        aside,
+        .navbar,
+        .sidebar {
+            display: none !important;
+        }
+
+        #contenedorModuloRecetas > *:not(#gridRecetaPrincipal) {
+            display: none !important;
+        }
+
+        #gridRecetaPrincipal {
+            display: block !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        #panelEditorReceta {
+            display: none !important;
+        }
+
+        #panelVistaPreviaReceta {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 8mm !important;
+            background: #ffffff !important;
+            color: #121110 !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+
+        #panelVistaPreviaReceta * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+    }
+
+    @page {
+        size: auto;
+        margin: 10mm;
+    }
+</style>
+
+<div id="contenedorModuloRecetas">
+    <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <a href="/?token={{ token }}&rol=medico&seccion=agenda_medico" class="btn" style="background: var(--card-bg); color: var(--accent); border: 1px solid var(--accent); width: auto; text-decoration: none; font-size: 11.5px;">← VOLVER A MI AGENDA</a>
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <button type="button" class="btn" style="background: var(--success); color: #fff; padding: 8px 16px; font-size: 11.5px; width: auto;" onclick="enviarLinkWhatsApp('{{ p.nombre }}', '{{ p.id }}')">ENVIAR WHATSAPP AL PACIENTE</button>
+            <span style="font-size: 13px; font-weight: 600; color: var(--accent);">Paciente en Atención: <b>{{ p.nombre }} ({{ p.edad }} años)</b></span>
+        </div>
+    </div>
+
+    <!-- SELECCIÓN DE PLANTILLAS REUTILIZABLES -->
+    <div class="box no-print" style="margin-bottom: 20px; background: rgba(128, 0, 32, 0.02); border: 1px solid var(--accent);">
+        <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; margin-top: 0; margin-bottom: 10px;">📂 Plantillas & Recetas Frecuentes Guardadas</h4>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <select id="selectPlantillaReceta" class="form-control" style="font-size: 12px; flex: 1; min-width: 240px;" onchange="cargarPlantillaReceta(this)">
+                <option value="">-- Seleccione una receta guardada para reutilizar con 1 clic --</option>
+                {% for pl in plantillas_recetas %}
+                <option value="{{ pl.contenido | e }}" data-nombre="{{ pl.nombre_plantilla | e }}">{{ pl.nombre_plantilla }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" class="btn" style="background: var(--accent); color: #fff; font-size: 11px; padding: 7px 12px; width: auto;" onclick="imprimirPlantillaDirecta('A5')">🖨️ Imprimir Plantilla A5</button>
+            <button type="button" class="btn" style="background: #25d366; color: #fff; font-size: 11px; padding: 7px 12px; width: auto;" onclick="imprimirPlantillaDirecta('A4')">🖨️ Imprimir Plantilla A4</button>
+        </div>
+    </div>
+
+    <div id="gridRecetaPrincipal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
+        <div id="panelEditorReceta" class="box no-print" style="margin-bottom: 0;">
+            <h3 style="color: var(--accent); font-size: 13px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 15px;">Editor Libre de Receta Médica</h3>
+            <p style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 15px;">Escriba o pegue libremente las prescripciones, dosis e indicaciones.</p>
+
+            <form action="/api/medico/guardar-receta-texto?token={{ token }}" method="POST">
+                <input type="hidden" name="id_paciente" value="{{ p.id }}">
+                <div class="form-group">
+                    <label style="font-size: 11.5px; font-weight: bold; color: var(--text-secondary); margin-bottom: 6px; display: block;">Contenido de la Prescripción:</label>
+                    <textarea name="receta_texto" id="inputRecetaTexto" class="form-control" rows="10" style="font-size: 13px; line-height: 1.6; resize: vertical;" oninput="actualizarPrevisualizacion(this.value)">{{ p.receta_texto }}</textarea>
+                </div>
+
+                <!-- GUARDAR COMO NUEVA PLANTILLA -->
+                <div style="margin-top: 15px; background: var(--bg-main); padding: 12px; border-radius: 6px; border: 1px solid var(--border);">
+                    <label style="font-size: 10.5px; font-weight: bold; color: var(--accent); text-transform: uppercase; display: block; margin-bottom: 5px;">Guardar contenido actual como plantilla:</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" id="nombreNuevaPlantilla" class="form-control" placeholder="Nombre (ej. Protocolo Longevidad)" style="font-size: 11.5px; padding: 6px 10px;">
+                        <button type="button" class="btn" style="background: var(--success); font-size: 11px; padding: 6px 12px; width: auto;" onclick="guardarPlantillaPersonalizada('{{ token }}', '{{ p.id }}')">💾 Guardar</button>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
+                    <button type="submit" class="btn" style="flex: 1; background: var(--accent); min-width: 150px;">Guardar Borrador</button>
+                    <button type="button" class="btn" style="background: var(--accent); color: white; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; font-size: 11px; width: auto;" onclick="imprimirRecetaDirecta('A5')">🖨️ Imprimir A5</button>
+                    <button type="button" class="btn" style="background: #25d366; color: white; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; font-size: 11px; width: auto;" onclick="imprimirRecetaDirecta('A4')">🖨️ Imprimir A4</button>
+                </div>
+            </form>
+        </div>
+
+        <div id="panelVistaPreviaReceta" class="box" style="margin-bottom: 0; background: #f7f6f2; color: #121110; border: 1px solid var(--border); padding: 25px; position: relative;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #800020; padding-bottom: 8px; margin-bottom: 15px;">
+                <span style="font-size: 12px; font-weight: bold; color: #800020; text-transform: uppercase;">Instituto Aeterna — Sanatorio Le Blanc</span>
+                <span class="no-print" style="font-size: 10px; background: #e5e7eb; padding: 3px 6px; border-radius: 4px; color: #333;">Vista Previa Receta</span>
             </div>
 
-            <!-- GUARDAR COMO NUEVA PLANTILLA -->
-            <div style="margin-top: 15px; background: var(--bg-main); padding: 12px; border-radius: 6px; border: 1px solid var(--border);">
-                <label style="font-size: 10.5px; font-weight: bold; color: var(--accent); text-transform: uppercase; display: block; margin-bottom: 5px;">Guardar contenido actual como plantilla:</label>
-                <div style="display: flex; gap: 8px;">
-                    <input type="text" id="nombreNuevaPlantilla" class="form-control" placeholder="Nombre (ej. Protocolo Longevidad)" style="font-size: 11.5px; padding: 6px 10px;">
-                    <button type="button" class="btn" style="background: var(--success); font-size: 11px; padding: 6px 12px; width: auto;" onclick="guardarPlantillaPersonalizada('{{ token }}', '{{ p.id }}')">💾 Guardar</button>
+            <div style="font-size: 11px; margin-bottom: 12px; line-height: 1.4; background: white; padding: 10px; border-radius: 6px; border: 1px solid #dcd7cc;">
+                <p style="margin: 3px 0;"><b>Paciente:</b> {{ p.nombre }} ({{ p.edad }} años)</p>
+                <p style="margin: 3px 0;"><b>Programa:</b> {{ p.programa }}</p>
+                <p style="margin: 3px 0;"><b>Médico:</b> {{ nombre_usuario }} | <b>Fecha:</b> <span id="fecha-preview"></span></p>
+            </div>
+
+            <div style="background: white; padding: 15px; border-radius: 6px; border: 1px solid #dcd7cc; min-height: 160px; font-size: 12px; line-height: 1.6;">
+                <b style="color: #800020; font-size: 11px; text-transform: uppercase; display: block; margin-bottom: 8px;">Prescripciones Médicas:</b>
+                <div id="previewTextoReceta" style="white-space: pre-wrap; font-family: 'Inter', Arial, sans-serif; color: #333;">{{ p.receta_texto }}</div>
+            </div>
+
+            <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #666; border-top: 1px solid #dcd7cc; padding-top: 10px;">
+                <div>Sanatorio Le Blanc (CDE)<br><strong>Escanee el QR</strong> para validación oficial.</div>
+                <div style="text-align: center; border-top: 1px solid #333; width: 110px; padding-top: 3px; font-size: 10px; font-weight: bold; color: #333;">
+                    {{ nombre_usuario }}<br><span style="font-size: 9px; font-weight: normal; color: #555;">Reg. Prof. MSPBS</span>
                 </div>
             </div>
-
-            <div style="display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
-                <button type="submit" class="btn" style="flex: 1; background: var(--accent); min-width: 150px;">Guardar Borrador</button>
-                <a href="/medico/imprimir-receta/{{ p.id }}?token={{ token }}&formato=A5" target="_blank" class="btn" style="background: var(--accent); color: white; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; font-size: 11px;">🖨️ Imprimir A5</a>
-                <a href="/medico/imprimir-receta/{{ p.id }}?token={{ token }}&formato=A4" target="_blank" class="btn" style="background: #25d366; color: white; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; font-size: 11px;">🖨️ Imprimir A4</a>
-            </div>
-        </form>
-    </div>
-
-    <div class="box" style="margin-bottom: 0; background: #f7f6f2; color: #121110; border: 1px solid var(--border); padding: 25px; position: relative;">
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #800020; padding-bottom: 8px; margin-bottom: 15px;">
-            <span style="font-size: 12px; font-weight: bold; color: #800020; text-transform: uppercase;">Instituto Aeterna — Sanatorio Le Blanc</span>
-            <span style="font-size: 10px; background: #e5e7eb; padding: 3px 6px; border-radius: 4px; color: #333;">Vista Previa Receta</span>
-        </div>
-
-        <div style="font-size: 11px; margin-bottom: 12px; line-height: 1.4; background: white; padding: 10px; border-radius: 6px; border: 1px solid #dcd7cc;">
-            <p style="margin: 3px 0;"><b>Paciente:</b> {{ p.nombre }} ({{ p.edad }} años)</p>
-            <p style="margin: 3px 0;"><b>Programa:</b> {{ p.programa }}</p>
-            <p style="margin: 3px 0;"><b>Médico:</b> {{ nombre_usuario }} | <b>Fecha:</b> <span id="fecha-preview"></span></p>
-        </div>
-
-        <div style="background: white; padding: 15px; border-radius: 6px; border: 1px solid #dcd7cc; min-height: 160px; font-size: 12px; line-height: 1.6;">
-            <b style="color: #800020; font-size: 11px; text-transform: uppercase; display: block; margin-bottom: 8px;">Prescripciones Médicas:</b>
-            <div id="previewTextoReceta" style="white-space: pre-wrap; font-family: 'Inter', Arial, sans-serif; color: #333;">{{ p.receta_texto }}</div>
-        </div>
-
-        <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #666; border-top: 1px solid #dcd7cc; padding-top: 10px;">
-            <div>Sanatorio Le Blanc (CDE)<br><strong>Escanee el QR</strong> para validación oficial.</div>
-            <div style="text-align: center; border-top: 1px solid #333; width: 110px; padding-top: 3px; font-size: 10px; font-weight: bold; color: #333;">
-                {{ nombre_usuario }}<br><span style="font-size: 9px; font-weight: normal; color: #555;">Reg. Prof. MSPBS</span>
-            </div>
         </div>
     </div>
-</div>
 
-<div class="box" style="margin-top: 25px;">
-    <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;">Historial de Recetas Emitidas para este Paciente</h4>
-    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-        <thead>
-            <tr style="border-bottom: 1px solid var(--border); color: var(--text-secondary);">
-                <th style="padding: 8px; width: 15%;">Fecha</th>
-                <th style="padding: 8px; width: 25%;">Médico Emisor</th>
-                <th style="padding: 8px; width: 45%;">Contenido / Estado</th>
-                <th style="padding: 8px; width: 15%; text-align: center;">Acción</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% if recetas_paciente_actual %}
-                {% for r in recetas_paciente_actual %}
-                <tr style="border-bottom: 1px solid var(--border);">
-                    <td style="padding: 8px;"><b>{{ r.fecha }}</b></td>
-                    <td style="padding: 8px;">{{ r.nombre_medico }}</td>
-                    <td style="padding: 8px; color: var(--text-secondary);">
-                        <span style="color: var(--text-primary);">Receta Electrónica (UUID: {{ r.id_receta[:8] }}...)</span><br>
-                        Estado: {% if r.estado == 'Emitida' %}<span style="color: var(--success); font-weight: bold;">Activa</span>{% else %}<span style="color: var(--warning); font-weight: bold;">Dispensada</span>{% endif %}
-                    </td>
-                    <td style="padding: 8px; text-align: center;">
-                        <a href="/validar/{{ r.id_receta }}" target="_blank" class="badge-bordo" style="padding: 4px 8px; font-size: 10.5px;">Ver QR ↗</a>
-                    </td>
+    <div class="box no-print" style="margin-top: 25px;">
+        <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;">Historial de Recetas Emitidas para este Paciente</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+            <thead>
+                <tr style="border-bottom: 1px solid var(--border); color: var(--text-secondary);">
+                    <th style="padding: 8px; width: 15%;">Fecha</th>
+                    <th style="padding: 8px; width: 25%;">Médico Emisor</th>
+                    <th style="padding: 8px; width: 45%;">Contenido / Estado</th>
+                    <th style="padding: 8px; width: 15%; text-align: center;">Acción</th>
                 </tr>
-                {% endfor %}
-            {% else %}
-            <tr><td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 15px;">No hay recetas anteriores registradas.</td></tr>
-            {% endif %}
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                {% if recetas_paciente_actual %}
+                    {% for r in recetas_paciente_actual %}
+                    <tr style="border-bottom: 1px solid var(--border);">
+                        <td style="padding: 8px;"><b>{{ r.fecha }}</b></td>
+                        <td style="padding: 8px;">{{ r.nombre_medico }}</td>
+                        <td style="padding: 8px; color: var(--text-secondary);">
+                            <span style="color: var(--text-primary);">Receta Electrónica (UUID: {{ r.id_receta[:8] }}...)</span><br>
+                            Estado: {% if r.estado == 'Emitida' %}<span style="color: var(--success); font-weight: bold;">Activa</span>{% else %}<span style="color: var(--warning); font-weight: bold;">Dispensada</span>{% endif %}
+                        </td>
+                        <td style="padding: 8px; text-align: center;">
+                            <a href="/validar/{{ r.id_receta }}" target="_blank" class="badge-bordo" style="padding: 4px 8px; font-size: 10.5px;">Ver QR ↗</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                <tr><td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 15px;">No hay recetas anteriores registradas.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
 </div>
 
 <script>
@@ -120,6 +189,47 @@
             textarea.value = select.value;
             actualizarPrevisualizacion(select.value);
         }
+    }
+
+    function aplicarFormatoPagina(formato) {
+        document.body.setAttribute('data-print-formato', formato);
+        let styleTag = document.getElementById('estiloDinamicoPaginaImpresion');
+        if (!styleTag) {
+            styleTag = document.createElement('style');
+            styleTag.id = 'estiloDinamicoPaginaImpresion';
+            document.head.appendChild(styleTag);
+        }
+        const margen = formato === 'A5' ? '8mm' : '12mm';
+        styleTag.textContent = `@media print { @page { size: ${formato} portrait; margin: ${margen}; } }`;
+    }
+
+    function imprimirRecetaDirecta(formato) {
+        const textarea = document.getElementById('inputRecetaTexto');
+        const textoActual = textarea ? textarea.value : '';
+
+        if (!textoActual || !textoActual.trim()) {
+            alert('No hay contenido de prescripción para imprimir.');
+            return;
+        }
+
+        actualizarPrevisualizacion(textoActual);
+        aplicarFormatoPagina(formato || 'A4');
+
+        setTimeout(() => {
+            window.print();
+        }, 50);
+    }
+
+    function imprimirPlantillaDirecta(formato) {
+        const select = document.getElementById('selectPlantillaReceta');
+        const textarea = document.getElementById('inputRecetaTexto');
+
+        if (select && select.value) {
+            if (textarea) textarea.value = select.value;
+            actualizarPrevisualizacion(select.value);
+        }
+
+        imprimirRecetaDirecta(formato || 'A4');
     }
 
     function guardarPlantillaPersonalizada(token, idPaciente) {
