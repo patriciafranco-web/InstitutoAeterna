@@ -401,12 +401,22 @@ USUARIOS_DB = {
     }
 }
 
-def verificar_sesion_y_rol(roles_permitidos=None):
-    token = request.args.get('token') or request.form.get('token')
+def verificar_sesion_y_rol(roles_permitidos=None, es_json=False):
+    data_json = request.get_json(silent=True) if request.is_json else {}
+    token = (
+        request.args.get('token')
+        or request.form.get('token')
+        or (data_json.get('token') if isinstance(data_json, dict) else None)
+        or session.get('active_token')
+    )
     if not token or f'user_{token}' not in session:
+        if es_json:
+            return None, (jsonify({"status": "error", "mensaje": "Sesión no válida o expirada. Inicie sesión nuevamente."}), 401)
         return None, redirect(url_for('login'))
     rol_actual = session.get(f'rol_base_{token}')
     if roles_permitidos and rol_actual not in roles_permitidos:
+        if es_json:
+            return None, (jsonify({"status": "error", "mensaje": "Acceso denegado para su rol."}), 403)
         return None, ("Acceso denegado para su rol.", 403)
     return token, None
 
@@ -1380,9 +1390,9 @@ def agendar_paciente():
 
 @app.route('/api/admision/actualizar-turno-rapido', methods=['POST'])
 def actualizar_turno_rapido():
-    token, resp_error = verificar_sesion_y_rol(('recepcion', 'admision', 'secretaria'))
+    token, resp_error = verificar_sesion_y_rol(('recepcion', 'admision', 'secretaria'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
 
     data = request.get_json(silent=True) or request.form or {}
     turno_id = data.get('turno_id')
@@ -1534,12 +1544,12 @@ def guardar_plantilla_receta():
 
 @app.route('/api/medico/transcribir-voz-soap', methods=['POST'])
 def transcribir_voz_soap():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
     try:
         data = request.get_json(silent=True) or {}
-        texto_dictado = data.get('texto', '')
+        texto_dictado = (data.get('texto') or '').strip()
         
         if not texto_dictado:
             return jsonify({"status": "error", "mensaje": "No se recibió texto dictado."}), 400
@@ -1567,9 +1577,9 @@ def transcribir_voz_soap():
 
 @app.route('/api/medico/asistir-protocolo-ia', methods=['POST'])
 def asistir_protocolo_ia():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
     try:
         data = request.get_json(silent=True) or {}
         texto = (data.get('texto') or '').strip()
@@ -1600,7 +1610,7 @@ def asistir_protocolo_ia():
 
 @app.route('/api/medico/asistente-ia', methods=['POST'])
 def asistente_ia_clinico():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
         return jsonify({"respuesta": "No autorizado."}), 403
     try:
@@ -1645,9 +1655,9 @@ def asistente_ia_clinico():
 
 @app.route('/api/medico/guardar-evolucion-soap', methods=['POST'])
 def guardar_evolucion_soap():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
     try:
         data = request.get_json(silent=True) or {}
         id_paciente = data.get('id_paciente')
@@ -1711,7 +1721,7 @@ def ver_foto_clinica(filename):
 
 @app.route('/api/medico/ia-concluir-estudio', methods=['POST'])
 def ia_concluir_estudio():
-    token, resp_error = verificar_sesion_y_rol(('medico',))
+    token, resp_error = verificar_sesion_y_rol(('medico',), es_json=True)
     if not token:
         return jsonify({"status": "error", "conclusion": "No autorizado."}), 403
     try:
@@ -1732,9 +1742,9 @@ def ia_concluir_estudio():
 
 @app.route('/api/medico/guardar-nota-libre', methods=['POST'])
 def guardar_nota_libre():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
     data = request.get_json() if request.is_json else request.form
     id_paciente = data.get('id_paciente')
     nota = data.get('nota', '')
@@ -1936,9 +1946,9 @@ def guardar_consentimiento():
 
 @app.route('/api/medico/asignar-equipo', methods=['POST'])
 def asignar_equipo():
-    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'), es_json=True)
     if not token:
-        return jsonify({"status": "error", "mensaje": "No autorizado."}), 403
+        return resp_error
     id_paciente = request.form.get('id_paciente')
     profesional = request.form.get('profesional')
     mensaje_tarea = request.form.get('mensaje_tarea')
