@@ -1,70 +1,5 @@
-<style>
-    /* Estilos de impresión directa (A5 y A4) */
-    @media print {
-        body[data-print-formato="A5"] {
-            --print-page-size: A5;
-            --print-margin: 8mm;
-        }
-        body[data-print-formato="A4"] {
-            --print-page-size: A4;
-            --print-margin: 12mm;
-        }
-
-        /* Ocultar todo lo que no sea la receta imprimible */
-        body > *:not(#areaImpresionReceta) {
-            display: none !important;
-        }
-
-        /* Si este bloque está dentro de un contenedor principal, ocultar hermanos y barras */
-        .no-print,
-        header,
-        nav,
-        aside,
-        .navbar,
-        .sidebar {
-            display: none !important;
-        }
-
-        #contenedorModuloRecetas > *:not(#gridRecetaPrincipal) {
-            display: none !important;
-        }
-
-        #gridRecetaPrincipal {
-            display: block !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-
-        #panelEditorReceta {
-            display: none !important;
-        }
-
-        #panelVistaPreviaReceta {
-            display: block !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 8mm !important;
-            background: #ffffff !important;
-            color: #121110 !important;
-            border: none !important;
-            box-shadow: none !important;
-        }
-
-        #panelVistaPreviaReceta * {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-        }
-    }
-
-    @page {
-        size: auto;
-        margin: 10mm;
-    }
-</style>
-
 <div id="contenedorModuloRecetas">
-    <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
         <a href="/?token={{ token }}&rol=medico&seccion=agenda_medico" class="btn" style="background: var(--card-bg); color: var(--accent); border: 1px solid var(--accent); width: auto; text-decoration: none; font-size: 11.5px;">← VOLVER A MI AGENDA</a>
         <div style="display: flex; align-items: center; gap: 15px;">
             <button type="button" class="btn" style="background: var(--success); color: #fff; padding: 8px 16px; font-size: 11.5px; width: auto;" onclick="enviarLinkWhatsApp('{{ p.nombre }}', '{{ p.id }}')">ENVIAR WHATSAPP AL PACIENTE</button>
@@ -73,7 +8,7 @@
     </div>
 
     <!-- SELECCIÓN DE PLANTILLAS REUTILIZABLES -->
-    <div class="box no-print" style="margin-bottom: 20px; background: rgba(128, 0, 32, 0.02); border: 1px solid var(--accent);">
+    <div class="box" style="margin-bottom: 20px; background: rgba(128, 0, 32, 0.02); border: 1px solid var(--accent);">
         <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; margin-top: 0; margin-bottom: 10px;">📂 Plantillas & Recetas Frecuentes Guardadas</h4>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <select id="selectPlantillaReceta" class="form-control" style="font-size: 12px; flex: 1; min-width: 240px;" onchange="cargarPlantillaReceta(this)">
@@ -87,8 +22,8 @@
         </div>
     </div>
 
-    <div id="gridRecetaPrincipal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
-        <div id="panelEditorReceta" class="box no-print" style="margin-bottom: 0;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
+        <div class="box" style="margin-bottom: 0;">
             <h3 style="color: var(--accent); font-size: 13px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 15px;">Editor Libre de Receta Médica</h3>
             <p style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 15px;">Escriba o pegue libremente las prescripciones, dosis e indicaciones.</p>
 
@@ -116,10 +51,10 @@
             </form>
         </div>
 
-        <div id="panelVistaPreviaReceta" class="box" style="margin-bottom: 0; background: #f7f6f2; color: #121110; border: 1px solid var(--border); padding: 25px; position: relative;">
+        <div class="box" style="margin-bottom: 0; background: #f7f6f2; color: #121110; border: 1px solid var(--border); padding: 25px; position: relative;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #800020; padding-bottom: 8px; margin-bottom: 15px;">
                 <span style="font-size: 12px; font-weight: bold; color: #800020; text-transform: uppercase;">Instituto Aeterna — Sanatorio Le Blanc</span>
-                <span class="no-print" style="font-size: 10px; background: #e5e7eb; padding: 3px 6px; border-radius: 4px; color: #333;">Vista Previa Receta</span>
+                <span style="font-size: 10px; background: #e5e7eb; padding: 3px 6px; border-radius: 4px; color: #333;">Vista Previa Receta</span>
             </div>
 
             <div style="font-size: 11px; margin-bottom: 12px; line-height: 1.4; background: white; padding: 10px; border-radius: 6px; border: 1px solid #dcd7cc;">
@@ -142,7 +77,7 @@
         </div>
     </div>
 
-    <div class="box no-print" style="margin-top: 25px;">
+    <div class="box" style="margin-top: 25px;">
         <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;">Historial de Recetas Emitidas para este Paciente</h4>
         <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
             <thead>
@@ -177,30 +112,46 @@
 </div>
 
 <script>
-    document.getElementById('fecha-preview').innerText = new Date().toLocaleDateString('es-PY');
+    (function inicializarFechaReceta() {
+        const elFecha = document.getElementById('fecha-preview');
+        if (elFecha) {
+            elFecha.innerText = new Date().toLocaleDateString('es-PY');
+        }
+    })();
 
     function actualizarPrevisualizacion(texto) {
-        document.getElementById('previewTextoReceta').innerText = texto;
+        const preview = document.getElementById('previewTextoReceta');
+        if (preview) {
+            preview.innerText = texto;
+        }
     }
 
     function cargarPlantillaReceta(select) {
-        if (select.value) {
+        if (select && select.value) {
             const textarea = document.getElementById('inputRecetaTexto');
-            textarea.value = select.value;
+            if (textarea) {
+                textarea.value = select.value;
+            }
             actualizarPrevisualizacion(select.value);
         }
     }
 
-    function aplicarFormatoPagina(formato) {
-        document.body.setAttribute('data-print-formato', formato);
-        let styleTag = document.getElementById('estiloDinamicoPaginaImpresion');
-        if (!styleTag) {
-            styleTag = document.createElement('style');
-            styleTag.id = 'estiloDinamicoPaginaImpresion';
-            document.head.appendChild(styleTag);
-        }
-        const margen = formato === 'A5' ? '8mm' : '12mm';
-        styleTag.textContent = `@media print { @page { size: ${formato} portrait; margin: ${margen}; } }`;
+    function abrirImpresionMembretada(texto, formato) {
+        const formatoLimpio = (formato === 'A4') ? 'A4' : 'A5';
+        const formTemp = document.createElement('form');
+        formTemp.method = 'POST';
+        formTemp.target = '_blank';
+        formTemp.action = `/medico/imprimir-receta/{{ p.id }}?token={{ token }}&formato=${encodeURIComponent(formatoLimpio)}`;
+
+        const inputTexto = document.createElement('input');
+        inputTexto.type = 'hidden';
+        inputTexto.name = 'receta_texto';
+        inputTexto.value = texto;
+
+        formTemp.appendChild(inputTexto);
+        document.body.appendChild(formTemp);
+        formTemp.submit();
+        document.body.removeChild(formTemp);
     }
 
     function imprimirRecetaDirecta(formato) {
@@ -213,23 +164,28 @@
         }
 
         actualizarPrevisualizacion(textoActual);
-        aplicarFormatoPagina(formato || 'A4');
-
-        setTimeout(() => {
-            window.print();
-        }, 50);
+        abrirImpresionMembretada(textoActual, formato);
     }
 
     function imprimirPlantillaDirecta(formato) {
         const select = document.getElementById('selectPlantillaReceta');
         const textarea = document.getElementById('inputRecetaTexto');
+        let texto = textarea ? textarea.value : '';
 
         if (select && select.value) {
-            if (textarea) textarea.value = select.value;
-            actualizarPrevisualizacion(select.value);
+            texto = select.value;
+            if (textarea) {
+                textarea.value = texto;
+            }
+            actualizarPrevisualizacion(texto);
         }
 
-        imprimirRecetaDirecta(formato || 'A4');
+        if (!texto || !texto.trim()) {
+            alert('Seleccione una plantilla guardada para imprimir.');
+            return;
+        }
+
+        abrirImpresionMembretada(texto, formato);
     }
 
     function guardarPlantillaPersonalizada(token, idPaciente) {
