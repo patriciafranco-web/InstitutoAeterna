@@ -2134,6 +2134,11 @@ def reporte_paciente_membrete(id_paciente):
             {% endfor %}
         </table>
         <button class="no-print" onclick="window.print()" style="margin-top: 24px; padding: 10px 18px; background: #800020; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">🖨️ Imprimir Expediente</button>
+        <script>
+            window.addEventListener('load', function() {
+                setTimeout(function() { window.print(); }, 200);
+            });
+        </script>
     </body>
     </html>
     """
@@ -2196,6 +2201,11 @@ def reporte_laboratorios(id_paciente):
             {% endfor %}
         </table>
         <button onclick="window.print()" style="margin-top:20px; padding:10px; background:#800020; color:white; border:none; cursor:pointer;">🖨️ Imprimir Reporte Consolidado</button>
+        <script>
+            window.addEventListener('load', function() {
+                setTimeout(function() { window.print(); }, 200);
+            });
+        </script>
     </body>
     </html>
     """
@@ -2204,16 +2214,25 @@ def reporte_laboratorios(id_paciente):
 # ==========================================
 # REQUERIMIENTO 04: RECETAS ELECTRÓNICAS (A5 Y A4)
 # ==========================================
-@app.route('/medico/imprimir-receta/<id_paciente>')
+@app.route('/medico/imprimir-receta/<id_paciente>', methods=['GET', 'POST'])
 def imprimir_receta(id_paciente):
     token, resp_error = verificar_sesion_y_rol(('medico',))
     if not token:
         return resp_error
-    formato = request.args.get('formato', 'A5')
+    formato = (request.args.get('formato') or request.form.get('formato') or 'A5').upper()
+    if formato not in ('A5', 'A4'):
+        formato = 'A5'
     
     p = PacienteModel.query.filter_by(id=id_paciente).first()
     if not p:
         return "Paciente no encontrado", 404
+
+    texto_recibido = request.form.get('receta_texto')
+    if texto_recibido is not None and texto_recibido.strip():
+        texto_base = texto_recibido
+        p.receta_texto = texto_recibido
+    else:
+        texto_base = p.receta_texto or ''
         
     nombre_medico = session.get(f'nombre_{token}', 'Dr. Pedro Calabrese')
     id_receta = str(uuid.uuid4())
@@ -2239,7 +2258,7 @@ def imprimir_receta(id_paciente):
     db.session.add(nueva_receta)
     db.session.commit()
     
-    texto_receta_html = p.receta_texto.replace('\n', '<br>')
+    texto_receta_html = html.escape(texto_base).replace('\n', '<br>')
     texto_imprimir = f"<b>INDICACIONES Y PRESCRIPCIÓN MÉDICA ({formato}):</b><br><br>{texto_receta_html}"
     
     return render_template('receta_membretada.html', 
@@ -2247,7 +2266,8 @@ def imprimir_receta(id_paciente):
                            nombre_usuario=nombre_medico,
                            qr_base64=qr_base64,
                            texto_imprimir=texto_imprimir,
-                           formato=formato)
+                           formato=formato,
+                           auto_print=True)
 
 @app.route('/validar/<id_receta>', methods=['GET', 'POST'])
 def validar_receta(id_receta):
@@ -2471,7 +2491,8 @@ def generar_orden_lab():
                            nombre_usuario=nombre_medico,
                            qr_base64=qr_base64,
                            texto_imprimir=texto_orden,
-                           formato='A5')
+                           formato='A5',
+                           auto_print=True)
 
 # ==========================================
 # INTEGRACIÓN REAL CON API MIFACTU (SIFEN)
@@ -2788,4 +2809,3 @@ if __name__ == '__main__':
     valido, mensaje = validar_certificado_pfx()
     print(f"Estado Sifen: {mensaje}")
     app.run(host='0.0.0.0', debug=True, port=5000)
-
