@@ -519,7 +519,7 @@ def _render_impresion_directa(titulo_doc, paciente, subtitulo_extra, cuerpo_html
         }}
     </style>
 </head>
-<body onload="setTimeout(function() {{ window.print(); }}, 200);" onafterprint="setTimeout(function() {{ window.close(); }}, 300);">
+<body>
     <div class="header">
         <div>
             <h1>Instituto Aeterna E.A.S. — Sanatorio Le Blanc</h1>
@@ -535,6 +535,23 @@ def _render_impresion_directa(titulo_doc, paciente, subtitulo_extra, cuerpo_html
         <b>Programa:</b> {html.escape(paciente.programa or 'General')}
     </div>
     {cuerpo_html}
+    <script>
+        (function() {{
+            var disparado = false;
+            function lanzarImpresion() {{
+                if (disparado) return;
+                disparado = true;
+                try {{
+                    window.focus();
+                    window.print();
+                }} catch (e) {{}}
+                setTimeout(function() {{ disparado = false; }}, 1500);
+            }}
+            window.addEventListener('load', function() {{
+                setTimeout(lanzarImpresion, 350);
+            }});
+        }})();
+    </script>
 </body>
 </html>"""
     return render_template_string(html_directo)
