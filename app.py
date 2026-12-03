@@ -450,6 +450,225 @@ def verificar_sesion_y_rol(roles_permitidos=None, es_json=False):
         return None, ("Acceso denegado para su rol.", 403)
     return token, None
 
+# ==========================================
+# IMPRESIÓN DIRECTA DE REGISTROS GUARDADOS
+# ==========================================
+def _render_impresion_directa(titulo_doc, paciente, subtitulo_extra, cuerpo_html):
+    html_directo = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>{html.escape(titulo_doc)} — {html.escape(paciente.nombre)}</title>
+    <style>
+        body {{
+            font-family: 'Inter', Arial, sans-serif;
+            padding: 32px;
+            color: #121110;
+            line-height: 1.5;
+            background: #ffffff;
+        }}
+        .header {{
+            border-bottom: 3px solid #800020;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }}
+        h1 {{
+            color: #800020;
+            font-size: 17px;
+            margin: 0;
+            text-transform: uppercase;
+        }}
+        h2 {{
+            color: #800020;
+            font-size: 14px;
+            margin: 14px 0 8px 0;
+            text-transform: uppercase;
+        }}
+        .meta {{
+            font-size: 11.5px;
+            color: #4b5563;
+            margin-bottom: 16px;
+        }}
+        .bloque {{
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            white-space: pre-wrap;
+            font-size: 12.5px;
+        }}
+        table {{
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+            font-size: 12px;
+        }}
+        th, td {{
+            border: 1px solid #d1d5db;
+            padding: 7px 9px;
+            text-align: left;
+        }}
+        th {{
+            background: #f4f6f9;
+        }}
+        @media print {{
+            body {{ padding: 18px; }}
+        }}
+    </style>
+</head>
+<body onload="setTimeout(function() {{ window.print(); }}, 200);" onafterprint="setTimeout(function() {{ window.close(); }}, 300);">
+    <div class="header">
+        <div>
+            <h1>Instituto Aeterna E.A.S. — Sanatorio Le Blanc</h1>
+            <div style="font-size: 11px; color: #555;">RUC: 80172292-6 | {html.escape(subtitulo_extra)}</div>
+        </div>
+        <div style="text-align: right; font-size: 11.5px;">
+            <b>{html.escape(titulo_doc)}</b><br>
+            {html.escape(paciente.nombre)} ({paciente.edad} años)
+        </div>
+    </div>
+    <div class="meta">
+        <b>Médico:</b> {html.escape(paciente.medico)} &nbsp;|&nbsp;
+        <b>Programa:</b> {html.escape(paciente.programa or 'General')}
+    </div>
+    {cuerpo_html}
+</body>
+</html>"""
+    return render_template_string(html_directo)
+
+@app.route('/medico/imprimir-evolucion/<int:id_consulta>')
+def imprimir_evolucion_directa(id_consulta):
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    if not token:
+        return resp_error
+    c = ConsultaModel.query.get_or_404(id_consulta)
+    p = PacienteModel.query.filter_by(id=c.id_paciente).first_or_404()
+    cuerpo = (
+        f"<h2>Evolución Clínica Guardada</h2>"
+        f"<div class='meta'><b>Fecha:</b> {html.escape(c.fecha)} &nbsp;|&nbsp; <b>Profesional:</b> {html.escape(c.medico)}</div>"
+        f"<div class='bloque'>{html.escape(c.detalle)}</div>"
+    )
+    return _render_impresion_directa("Evolución Clínica", p, "Registro de Evolución", cuerpo)
+
+@app.route('/medico/imprimir-evoluciones/<string:id_paciente>')
+def imprimir_todas_evoluciones_directa(id_paciente):
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    if not token:
+        return resp_error
+    p = PacienteModel.query.filter_by(id=id_paciente).first_or_404()
+    consultas = ConsultaModel.query.filter_by(id_paciente=id_paciente).order_by(ConsultaModel.id.asc()).all()
+    if consultas:
+        partes = [
+            f"<div class='bloque'><b>{html.escape(c.fecha)} — {html.escape(c.medico)}</b>\n\n{html.escape(c.detalle)}</div>"
+            for c in consultas
+        ]
+        cuerpo = "<h2>Historial de Evoluciones Guardadas</h2>" + "".join(partes)
+    else:
+        cuerpo = "<h2>Historial de Evoluciones Guardadas</h2><p>Sin evoluciones registradas.</p>"
+    return _render_impresion_directa("Historial de Evoluciones", p, "Evoluciones Clínicas", cuerpo)
+
+@app.route('/medico/imprimir-estudio-lab/<int:id_estudio>')
+def imprimir_estudio_lab_directa(id_estudio):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+    est = EstudioLabModel.query.get_or_404(id_estudio)
+    p = PacienteModel.query.filter_by(id=est.id_paciente).first_or_404()
+    cuerpo = (
+        f"<h2>Informe de Laboratorio Guardado</h2>"
+        f"<div class='meta'><b>Estudio:</b> {html.escape(est.titulo)} &nbsp;|&nbsp; <b>Fecha:</b> {html.escape(est.fecha)} &nbsp;|&nbsp; <b>Estado:</b> {html.escape(est.estado)}</div>"
+        f"<div class='bloque'>{html.escape(est.dictamen or 'Sin dictamen registrado.')}</div>"
+    )
+    return _render_impresion_directa("Laboratorio Clínico", p, "Estudio de Laboratorio", cuerpo)
+
+@app.route('/medico/imprimir-estudio-nolab/<int:id_estudio>')
+def imprimir_estudio_nolab_directa(id_estudio):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+    est = EstudioNoLabModel.query.get_or_404(id_estudio)
+    p = PacienteModel.query.filter_by(id=est.id_paciente).first_or_404()
+    cuerpo = (
+        f"<h2>Estudio / Informe Complementario Guardado</h2>"
+        f"<div class='meta'><b>Título:</b> {html.escape(est.titulo)} &nbsp;|&nbsp; <b>Fecha:</b> {html.escape(est.fecha)} &nbsp;|&nbsp; <b>Médico:</b> {html.escape(est.medico)}</div>"
+        f"<div class='bloque'>{html.escape(est.dictamen or 'Sin dictamen registrado.')}</div>"
+    )
+    return _render_impresion_directa("Estudio Complementario", p, "Exámenes No Lab", cuerpo)
+
+@app.route('/medico/imprimir-protocolo/<string:tipo>/<string:id_paciente>')
+def imprimir_protocolo_directa(tipo, id_paciente):
+    token, resp_error = verificar_sesion_y_rol(('medico', 'entrenador'))
+    if not token:
+        return resp_error
+    p = PacienteModel.query.filter_by(id=id_paciente).first_or_404()
+    tipo = (tipo or '').lower()
+
+    if tipo == 'regenerativa':
+        reg = ProtocoloRegenerativoModel.query.filter_by(id_paciente=id_paciente).first()
+        sesiones = []
+        if reg and reg.sesiones_json:
+            try:
+                sesiones = json.loads(reg.sesiones_json)
+            except Exception:
+                sesiones = []
+        filas = "".join(
+            f"<tr><td>{html.escape(str(s.get('numero', '')))}</td><td>{html.escape(str(s.get('fecha', '')))}</td>"
+            f"<td>{html.escape(str(s.get('protocolo', '')))}</td><td>{html.escape(str(s.get('pa', '')))}</td>"
+            f"<td>{html.escape(str(s.get('fc', '')))}</td><td>{html.escape(str(s.get('sat', '')))}</td>"
+            f"<td>{html.escape(str(s.get('observacion', '')))}</td></tr>"
+            for s in sesiones
+        ) or "<tr><td colspan='7'>Sin sesiones cargadas.</td></tr>"
+        cuerpo = (
+            f"<h2>Protocolo Regenerativo Guardado</h2>"
+            f"<div class='bloque'><b>Diagnóstico / DX:</b>\n{html.escape(reg.diagnostico_dx if reg else 'No cargado')}</div>"
+            f"<table><tr><th>Sesión</th><th>Fecha</th><th>Protocolo</th><th>PA</th><th>FC</th><th>Sat</th><th>Observación</th></tr>{filas}</table>"
+        )
+        return _render_impresion_directa("Protocolo Regenerativo", p, "Medicina Regenerativa", cuerpo)
+
+    if tipo == 'biologics':
+        b = ProtocoloBiologicsModel.query.filter_by(id_paciente=id_paciente).first()
+        cuerpo = (
+            f"<h2>Protocolo Biologics Guardado</h2>"
+            f"<div class='bloque'><b>Estado:</b> {html.escape(b.estado if b else 'Sin Cargar')}\n"
+            f"<b>Diagnóstico / DX:</b> {html.escape(b.diagnostico_dx if b else '')}\n\n"
+            f"<b>Observaciones:</b>\n{html.escape(b.observaciones if b else '')}</div>"
+        )
+        return _render_impresion_directa("Protocolo Biologics", p, "Biologics", cuerpo)
+
+    if tipo == 'annovator':
+        a = ProtocoloAnnovatorModel.query.filter_by(id_paciente=id_paciente).first()
+        cuerpo = (
+            f"<h2>Protocolo Annovator Guardado</h2>"
+            f"<div class='bloque'><b>Estado:</b> {html.escape(a.estado if a else 'Sin Cargar')}\n"
+            f"<b>Diagnóstico / DX:</b> {html.escape(a.diagnostico_dx if a else '')}\n\n"
+            f"<b>Observaciones:</b>\n{html.escape(a.observaciones if a else '')}</div>"
+        )
+        return _render_impresion_directa("Protocolo Annovator", p, "Annovator", cuerpo)
+
+    if tipo == 'wearables':
+        w = ProtocoloWearablesModel.query.filter_by(id_paciente=id_paciente).first()
+        cuerpo = (
+            f"<h2>Datos de Wearables y Biometría Guardados</h2>"
+            f"<div class='bloque'><b>Estado:</b> {html.escape(w.estado_sync if w else 'Sin sincronizar')}\n\n"
+            f"{html.escape(w.observaciones if w else 'Sin observaciones registradas.')}</div>"
+        )
+        return _render_impresion_directa("Wearables y Biometría", p, "Monitoreo Wearable", cuerpo)
+
+    if tipo == 'consentimientos':
+        con = ProtocoloConsentimientoModel.query.filter_by(id_paciente=id_paciente).first()
+        cuerpo = (
+            f"<h2>Consentimiento Informado Guardado</h2>"
+            f"<div class='bloque'><b>Plantilla:</b> {html.escape(con.tipo_plantilla if con else 'N/A')}\n"
+            f"<b>Estado:</b> {html.escape(con.estado if con else 'Sin registrar')}\n\n"
+            f"<b>Cláusulas Adicionales:</b>\n{html.escape(con.clausulas_adicionales if con else '')}</div>"
+        )
+        return _render_impresion_directa("Consentimiento Informado", p, "Consentimientos", cuerpo)
+
+    return "Tipo de protocolo no válido", 400
+
 LOGIN_TEMPLATE = """<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -458,7 +677,7 @@ LOGIN_TEMPLATE = """<!DOCTYPE html>
     <style>
         body { font-family: 'Inter', system-ui, sans-serif; background-color: #f4f6f9; color: #121110; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
         .login-box { background: #ffffff; border: 1px solid #d1d5db; padding: 40px; border-radius: 8px; width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); }
-        h2 { color: #800020; text-align: center; text-transform: uppercase; font-size: 15px; letter-spacing: 1.5px; margin-top: 0; }
+        h2 { color: #800020; text-transform: uppercase; font-size: 15px; letter-spacing: 1.5px; margin-top: 0; }
         p.sub { text-align: center; font-size: 11px; color: #555770; margin-bottom: 25px; }
         .form-group { margin-bottom: 15px; }
         label { display: block; font-size: 11px; color: #555770; text-transform: uppercase; margin-bottom: 5px; font-weight: bold; }
