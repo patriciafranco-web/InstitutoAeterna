@@ -408,8 +408,20 @@ FIRMAS_RECETA_DB = {
         "nombre_firma": "Dr. Pedro Calabrese Moro",
         "especialidad": "Ortopedia y Traumatología",
         "registro": "RP: 5661"
+    },
+    "ximena.ruiz": {
+        "nombre_firma": "Lic. Ximena Ruiz",
+        "especialidad": "Nutricionista Clínica & Longevidad",
+        "registro": "RP: 4125"
     }
 }
+
+def _formatear_registro_limpio(valor):
+    texto = (valor or "").strip()
+    if not texto:
+        return ""
+    texto = re.sub(r'^(RP|MP)\s*:?\s*', '', texto, flags=re.IGNORECASE).strip()
+    return f"RP: {texto}" if texto else ""
 
 def obtener_datos_profesional(nombre_medico, paciente=None):
     nombre_final = (nombre_medico or "").strip()
@@ -421,13 +433,11 @@ def obtener_datos_profesional(nombre_medico, paciente=None):
             firma_cfg = FIRMAS_RECETA_DB.get(user_key, {})
             nombre_final = (firma_cfg.get("nombre_firma") or nombre_final).strip()
             especialidad = (firma_cfg.get("especialidad") or info.get("especialidad") or "").strip()
-            registro = (firma_cfg.get("registro") or "").strip()
+            registro = _formatear_registro_limpio(firma_cfg.get("registro") or "")
             break
 
     if not registro and paciente:
-        reg_pac = (getattr(paciente, "reg_profesional", "") or "").strip()
-        if reg_pac:
-            registro = reg_pac if reg_pac.upper().startswith("RP:") else f"RP: {reg_pac}"
+        registro = _formatear_registro_limpio(getattr(paciente, "reg_profesional", "") or "")
 
     return nombre_final, especialidad, registro
 
@@ -2836,6 +2846,7 @@ def generar_orden_lab():
 MIFACTU_BASE_URL = os.getenv('MIFACTU_BASE_URL', 'https://mifactu.com.py')
 MIFACTU_RUC = os.getenv('MIFACTU_RUC', '80172292')
 MIFACTU_PASSWORD = os.getenv('MIFACTU_PASSWORD', '')
+MIFACTU_BASE_NUM_DOC = int(os.getenv('MIFACTU_BASE_NUM_DOC', '19'))
 
 MIFACTU_OPERATION_URL = f"{MIFACTU_BASE_URL.rstrip('/')}/api/operation"
 
@@ -2862,14 +2873,39 @@ def headers_mifactu(token_m):
         "Accept": "application/json"
     }
 
-def siguiente_numero_documento(establecimiento, punto_expedicion):
-    ultimo = 14  # Próximo documento a emitir: 0000015 (hasta 0000014 ya fueron aprobados)
+def _buscar_ultimo_numero_mifactu(token_m, establecimiento, punto_expedicion, desde_num):
+    if not token_m:
+        return 0
+    max_encontrado = 0
+    for candidato in range(desde_num + 1, desde_num + 50):
+        num_str = f"{candidato:07d}"
+        payload = {"tipOpe": "2", "dEst": establecimiento, "dPunExp": punto_expedicion, "dNumDoc": num_str, "tipoDoc": "FE"}
+        try:
+            rc = requests.post(MIFACTU_OPERATION_URL, json=payload, headers=headers_mifactu(token_m), timeout=6)
+            if rc.status_code == 200:
+                r = rc.json().get("response") or {}
+                estado = r.get("Estado") or ""
+                if estado:
+                    max_encontrado = max(max_encontrado, candidato)
+                else:
+                    break
+            else:
+                break
+        except Exception:
+            break
+    return max_encontrado
+
+def siguiente_numero_documento(establecimiento, punto_expedicion, token_m=None):
+    ultimo = max(14, MIFACTU_BASE_NUM_DOC)
     pagos = PagoModel.query.filter_by(establecimiento=establecimiento, punto_expedicion=punto_expedicion).all()
     for p in pagos:
         try:
             ultimo = max(ultimo, int(p.numero_documento))
         except (TypeError, ValueError):
             pass
+    ultimo_api = _buscar_ultimo_numero_mifactu(token_m, establecimiento, punto_expedicion, ultimo)
+    if ultimo_api > ultimo:
+        ultimo = ultimo_api
     return f"{ultimo + 1:07d}"
 
 def consultar_estado_mifactu(token_m, est, pun, num, esperas=(0,)):
@@ -2955,10 +2991,10 @@ def registrar_pago_sifen():
     
     establecimiento = "001"
     punto_expedicion = "001"
-    num_doc = siguiente_numero_documento(establecimiento, punto_expedicion)
     
     hora_py = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
     token_mifactu = obtener_token_mifactu()
+    num_doc = siguiente_numero_documento(establecimiento, punto_expedicion, token_mifactu=token_mifactu)
 
     if token_mifactu:
         payload_factura = {
