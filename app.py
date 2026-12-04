@@ -413,6 +413,11 @@ FIRMAS_RECETA_DB = {
         "nombre_firma": "Lic. Ximena Ruiz",
         "especialidad": "Nutricionista Clínica & Longevidad",
         "registro": "RP: 4125"
+    },
+    "romina.espinola": {
+        "nombre_firma": "Dra. Romina Espinola",
+        "especialidad": "",
+        "registro": "RP: 18.193"
     }
 }
 
@@ -1219,6 +1224,17 @@ def index():
             "hora_turno": normalizar_hora_turno(t.hora_turno),
             "estado_turno": estado_limpio
         })
+
+    def _clave_turno(item):
+        f_raw = (item.get("fecha_turno") or "").strip()
+        m_f = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", f_raw)
+        fecha_ord = f"{m_f.group(3)}-{m_f.group(2)}-{m_f.group(1)}" if m_f else "9999-99-99"
+        hora_ord = normalizar_hora_turno(item.get("hora_turno") or "99:99")
+        estado = (item.get("estado_turno") or "").strip().lower()
+        prioridad_estado = 1 if estado in ("atendido", "cancelado") else 0
+        return (prioridad_estado, fecha_ord, hora_ord)
+
+    agenda_items.sort(key=_clave_turno)
 
     paciente_actual = None
     if id_paciente:
