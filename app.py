@@ -2866,6 +2866,10 @@ MIFACTU_BASE_NUM_DOC = int(os.getenv('MIFACTU_BASE_NUM_DOC', '19'))
 
 MIFACTU_OPERATION_URL = f"{MIFACTU_BASE_URL.rstrip('/')}/api/operation"
 
+def _parsear_monto_gs(valor):
+    texto = str(valor or '').strip().replace('.', '').replace(',', '.')
+    return float(texto)
+
 def obtener_token_mifactu():
     if not MIFACTU_PASSWORD:
         print("MiFactu: falta la variable de entorno MIFACTU_PASSWORD.")
@@ -2889,39 +2893,14 @@ def headers_mifactu(token_m):
         "Accept": "application/json"
     }
 
-def _buscar_ultimo_numero_mifactu(token_m, establecimiento, punto_expedicion, desde_num):
-    if not token_m:
-        return 0
-    max_encontrado = 0
-    for candidato in range(desde_num + 1, desde_num + 50):
-        num_str = f"{candidato:07d}"
-        payload = {"tipOpe": "2", "dEst": establecimiento, "dPunExp": punto_expedicion, "dNumDoc": num_str, "tipoDoc": "FE"}
-        try:
-            rc = requests.post(MIFACTU_OPERATION_URL, json=payload, headers=headers_mifactu(token_m), timeout=6)
-            if rc.status_code == 200:
-                r = rc.json().get("response") or {}
-                estado = r.get("Estado") or ""
-                if estado:
-                    max_encontrado = max(max_encontrado, candidato)
-                else:
-                    break
-            else:
-                break
-        except Exception:
-            break
-    return max_encontrado
-
 def siguiente_numero_documento(establecimiento, punto_expedicion, token_m=None):
-    ultimo = max(14, MIFACTU_BASE_NUM_DOC)
+    ultimo = max(19, int(MIFACTU_BASE_NUM_DOC))
     pagos = PagoModel.query.filter_by(establecimiento=establecimiento, punto_expedicion=punto_expedicion).all()
     for p in pagos:
         try:
-            ultimo = max(ultimo, int(p.numero_documento))
+            ultimo = max(ultimo, int(str(p.numero_documento or '').strip()))
         except (TypeError, ValueError):
             pass
-    ultimo_api = _buscar_ultimo_numero_mifactu(token_m, establecimiento, punto_expedicion, ultimo)
-    if ultimo_api > ultimo:
-        ultimo = ultimo_api
     return f"{ultimo + 1:07d}"
 
 def consultar_estado_mifactu(token_m, est, pun, num, esperas=(0,)):
@@ -2957,167 +2936,199 @@ def registrar_pago_sifen():
     token, resp_error = verificar_sesion_y_rol(('secretaria', 'recepcion', 'admision'))
     if not token:
         return resp_error
-        
-    paciente_nombre = request.form.get('paciente', 'Paciente General').strip() or 'Paciente General'
-    ruc_cliente = request.form.get('ruc_cliente', '').strip()
-    direccion_cliente = request.form.get('direccion_cliente', '').strip()
-    telefono_cliente = request.form.get('telefono_cliente', '').strip()
-    email_cliente = request.form.get('email_cliente', '').strip()
-    concepto_servicio = request.form.get('concepto', 'Consulta / Servicio Médico')
-    monto = float(request.form.get('monto', 0))
-    metodo = request.form.get('metodo', 'Efectivo')
-    
+
     try:
-        tasa_iva = int(request.form.get('iva', 5))
-    except (TypeError, ValueError):
-        tasa_iva = 5
-
-    if tasa_iva == 10:
-        i_afec_iva = 1
-        d_sub10, d_sub5, d_sub_exe = monto, 0, 0
-        d_iva10 = round(monto / 11)
-        d_iva5 = 0
-        d_tot_iva = d_iva10
-    elif tasa_iva == 5:
-        i_afec_iva = 1
-        d_sub10, d_sub5, d_sub_exe = 0, monto, 0
-        d_iva10 = 0
-        d_iva5 = round(monto / 21)
-        d_tot_iva = d_iva5
-    else:
-        tasa_iva = 0
-        i_afec_iva = 3
-        d_sub10, d_sub5, d_sub_exe = 0, 0, monto
-        d_iva10, d_iva5, d_tot_iva = 0, 0, 0
-    
-    ruc_limpio = ""
-    dv_limpio = ""
-    num_id_limpio = "0"
-    if "-" in ruc_cliente:
-        i_nat_rec = 1
-        partes = ruc_cliente.split("-", 1)
-        ruc_limpio = re.sub(r'\D', '', partes[0])
-        dv_limpio = re.sub(r'\D', '', partes[1])
-    else:
-        i_nat_rec = 2
-        num_id_limpio = re.sub(r'\W', '', ruc_cliente) or "0"
-
-    cdc_generado = None
-    estado_sifen = "Error: no se pudo autenticar con MiFactu"
-    
-    establecimiento = "001"
-    punto_expedicion = "001"
-    
-    hora_py = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
-    token_mifactu = obtener_token_mifactu()
-    num_doc = siguiente_numero_documento(establecimiento, punto_expedicion, token_mifactu=token_mifactu)
-
-    if token_mifactu:
-        payload_factura = {
-            "tipOpe": "1",
-            "iTiDE": 1,
-            "dEst": establecimiento,
-            "dPunExp": punto_expedicion,
-            "dNumDoc": num_doc,
-            "dFeEmiDE": hora_py.strftime('%Y-%m-%dT%H:%M:%S'),
-            "iTipTra": 2, 
-            "cMoneOpe": "PYG",
-            "iCondOpe": 1,
-            "iNatRec": i_nat_rec,
-            "dNomRec": paciente_nombre,
-            "enviar_sifen": True,
-            "Detalles": [
-                {
-                    "dCodInt": "SRV-MED",
-                    "dDesProSer": concepto_servicio,
-                    "cUniMed": "77",
-                    "dDesUniMed": "UNI",
-                    "dCantProSer": 1,
-                    "dPUniProSer": monto,
-                    "dTotopeItem": monto,
-                    "iAfecIVA": i_afec_iva,
-                    "dTasaIVA": tasa_iva
-                }
-            ],
-            "Subtotales": [
-                {
-                    "dSub10": d_sub10, "dSub5": d_sub5, "dSubExe": d_sub_exe,
-                    "dTotOpe": monto, "dTotGralOpe": monto,
-                    "dTotIVA": d_tot_iva, "dIVA10": d_iva10, "dIVA5": d_iva5
-                }
-            ],
-            "FormaPago": [
-                {
-                    "iTiPago": 1 if metodo == "Efectivo" else 5,
-                    "dDesTiPag": metodo,
-                    "dMonTiPag": monto,
-                    "cMoneTiPag": "PYG"
-                }
-            ]
-        }
-
-        if direccion_cliente:
-            payload_factura["dDirRec"] = direccion_cliente
-        if telefono_cliente:
-            payload_factura["dTelRec"] = telefono_cliente
-        if email_cliente:
-            payload_factura["dEmailRec"] = email_cliente
-
-        if i_nat_rec == 1:
-            try:
-                es_juridica = int(ruc_limpio) >= 80000000
-            except ValueError:
-                es_juridica = False
-            payload_factura["iTiContRec"] = 2 if es_juridica else 1
-            payload_factura["iTipIDRec"] = 1
-            payload_factura["dRucRec"] = ruc_limpio
-            payload_factura["dDVRec"] = dv_limpio
-        elif num_id_limpio == "0":
-            payload_factura["iTipIDRec"] = 5
-            payload_factura["dNumIDRec"] = "0"
-            payload_factura["dNomRec"] = "Sin Nombre"
-        else:
-            payload_factura["iTipIDRec"] = 1
-            payload_factura["dNumIDRec"] = num_id_limpio
+        paciente_nombre = (request.form.get('paciente') or 'Paciente General').strip() or 'Paciente General'
+        ruc_cliente = (request.form.get('ruc_cliente') or '').strip()
+        direccion_cliente = (request.form.get('direccion_cliente') or '').strip()
+        telefono_cliente = (request.form.get('telefono_cliente') or '').strip()
+        email_cliente = (request.form.get('email_cliente') or '').strip()
+        concepto_servicio = (request.form.get('concepto') or 'Consulta / Servicio Médico').strip()
+        metodo = (request.form.get('metodo') or 'Efectivo').strip()
 
         try:
-            res_mifactu = requests.post(MIFACTU_OPERATION_URL, json=payload_factura, headers=headers_mifactu(token_mifactu), timeout=20)
-            try:
-                resultado_json = res_mifactu.json()
-            except Exception:
-                resultado_json = {}
+            monto = _parsear_monto_gs(request.form.get('monto', 0))
+        except (TypeError, ValueError):
+            monto = 0.0
 
-            if res_mifactu.status_code == 200 and resultado_json.get("status") == "success":
-                cdc_generado = resultado_json.get("CDC")
-                estado_sifen = "Procesando"
-                nuevo = consultar_estado_mifactu(token_mifactu, establecimiento, punto_expedicion, num_doc, esperas=(2, 3, 5, 5))
-                if nuevo:
-                    estado_sifen = nuevo
+        try:
+            tasa_iva = int(request.form.get('iva', 5))
+        except (TypeError, ValueError):
+            tasa_iva = 5
+
+        if tasa_iva == 10:
+            i_afec_iva = 1
+            d_sub10, d_sub5, d_sub_exe = monto, 0, 0
+            d_iva10 = round(monto / 11)
+            d_iva5 = 0
+            d_tot_iva = d_iva10
+        elif tasa_iva == 5:
+            i_afec_iva = 1
+            d_sub10, d_sub5, d_sub_exe = 0, monto, 0
+            d_iva10 = 0
+            d_iva5 = round(monto / 21)
+            d_tot_iva = d_iva5
+        else:
+            tasa_iva = 0
+            i_afec_iva = 3
+            d_sub10, d_sub5, d_sub_exe = 0, 0, monto
+            d_iva10, d_iva5, d_tot_iva = 0, 0, 0
+
+        ruc_limpio = ""
+        dv_limpio = ""
+        num_id_limpio = "0"
+        if "-" in ruc_cliente:
+            i_nat_rec = 1
+            partes = ruc_cliente.split("-", 1)
+            ruc_limpio = re.sub(r'\D', '', partes[0])
+            dv_limpio = re.sub(r'\D', '', partes[1])
+        else:
+            i_nat_rec = 2
+            num_id_limpio = re.sub(r'\W', '', ruc_cliente) or "0"
+
+        establecimiento = "001"
+        punto_expedicion = "001"
+        hora_py = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
+
+        cdc_generado = None
+        estado_sifen = "Error: no se pudo autenticar con MiFactu"
+        num_doc = "0000020"
+
+        try:
+            num_doc = siguiente_numero_documento(establecimiento, punto_expedicion)
+        except Exception as num_err:
+            db.session.rollback()
+            print("Error calculando siguiente número de documento:", str(num_err))
+
+        token_mifactu = obtener_token_mifactu()
+        if token_mifactu:
+            payload_factura = {
+                "tipOpe": "1",
+                "iTiDE": 1,
+                "dEst": establecimiento,
+                "dPunExp": punto_expedicion,
+                "dNumDoc": num_doc,
+                "dFeEmiDE": hora_py.strftime('%Y-%m-%dT%H:%M:%S'),
+                "iTipTra": 2,
+                "cMoneOpe": "PYG",
+                "iCondOpe": 1,
+                "iNatRec": i_nat_rec,
+                "dNomRec": paciente_nombre,
+                "enviar_sifen": True,
+                "Detalles": [
+                    {
+                        "dCodInt": "SRV-MED",
+                        "dDesProSer": concepto_servicio,
+                        "cUniMed": "77",
+                        "dDesUniMed": "UNI",
+                        "dCantProSer": 1,
+                        "dPUniProSer": monto,
+                        "dTotopeItem": monto,
+                        "iAfecIVA": i_afec_iva,
+                        "dTasaIVA": tasa_iva
+                    }
+                ],
+                "Subtotales": [
+                    {
+                        "dSub10": d_sub10, "dSub5": d_sub5, "dSubExe": d_sub_exe,
+                        "dTotOpe": monto, "dTotGralOpe": monto,
+                        "dTotIVA": d_tot_iva, "dIVA10": d_iva10, "dIVA5": d_iva5
+                    }
+                ],
+                "FormaPago": [
+                    {
+                        "iTiPago": 1 if metodo == "Efectivo" else 5,
+                        "dDesTiPag": metodo,
+                        "dMonTiPag": monto,
+                        "cMoneTiPag": "PYG"
+                    }
+                ]
+            }
+
+            if direccion_cliente:
+                payload_factura["dDirRec"] = direccion_cliente
+            if telefono_cliente:
+                payload_factura["dTelRec"] = telefono_cliente
+            if email_cliente:
+                payload_factura["dEmailRec"] = email_cliente
+
+            if i_nat_rec == 1:
+                try:
+                    es_juridica = int(ruc_limpio) >= 80000000
+                except ValueError:
+                    es_juridica = False
+                payload_factura["iTiContRec"] = 2 if es_juridica else 1
+                payload_factura["iTipIDRec"] = 1
+                payload_factura["dRucRec"] = ruc_limpio
+                payload_factura["dDVRec"] = dv_limpio
+            elif num_id_limpio == "0":
+                payload_factura["iTipIDRec"] = 5
+                payload_factura["dNumIDRec"] = "0"
+                payload_factura["dNomRec"] = "Sin Nombre"
             else:
-                estado_sifen = f"Rechazado: {resultado_json.get('message', 'Error de validación')}"
-        except Exception as api_err:
-            estado_sifen = f"Error de red API: {str(api_err)}"
+                payload_factura["iTipIDRec"] = 1
+                payload_factura["dNumIDRec"] = num_id_limpio
 
-    if not cdc_generado:
-        cdc_generado = "SIN-CDC"
+            try:
+                res_mifactu = requests.post(
+                    MIFACTU_OPERATION_URL,
+                    json=payload_factura,
+                    headers=headers_mifactu(token_mifactu),
+                    timeout=15
+                )
+                try:
+                    resultado_json = res_mifactu.json()
+                except Exception:
+                    resultado_json = {}
 
-    nuevo_pago = PagoModel(
-        paciente=f"{paciente_nombre} ({ruc_cliente if ruc_cliente else 'Innominado'})"[:150],
-        monto=monto,
-        metodo=metodo,
-        referencia=f"Servicio: {concepto_servicio} (IVA {tasa_iva}%)"[:100],
-        estado="Completado",
-        fecha=hora_py.strftime('%d/%m/%Y'),
-        sifen_status=(estado_sifen or "Procesando")[:250],
-        cdc=cdc_generado,
-        establecimiento=establecimiento,
-        punto_expedicion=punto_expedicion,
-        numero_documento=num_doc
-    )
-    db.session.add(nuevo_pago)
-    db.session.commit()
-    
-    return redirect(url_for('descargar_kude_oficial', pago_id=nuevo_pago.id, token=token))
+                if res_mifactu.status_code == 200 and resultado_json.get("status") == "success":
+                    cdc_generado = resultado_json.get("CDC") or "SIN-CDC"
+                    estado_sifen = "Procesando"
+                    nuevo = consultar_estado_mifactu(token_mifactu, establecimiento, punto_expedicion, num_doc, esperas=(2, 3))
+                    if nuevo:
+                        estado_sifen = nuevo
+                else:
+                    msg_api = resultado_json.get("message") or res_mifactu.text[:180] or "Error de validación"
+                    estado_sifen = f"Rechazado: {msg_api}"
+            except Exception as api_err:
+                estado_sifen = f"Error de red API: {str(api_err)}"
+
+        if not cdc_generado:
+            cdc_generado = "SIN-CDC"
+
+        nuevo_pago = PagoModel(
+            paciente=f"{paciente_nombre} ({ruc_cliente if ruc_cliente else 'Innominado'})"[:150],
+            monto=monto,
+            metodo=metodo,
+            referencia=f"Servicio: {concepto_servicio} (IVA {tasa_iva}%)"[:100],
+            estado="Completado",
+            fecha=hora_py.strftime('%d/%m/%Y'),
+            sifen_status=(estado_sifen or "Procesando")[:250],
+            cdc=cdc_generado,
+            establecimiento=establecimiento,
+            punto_expedicion=punto_expedicion,
+            numero_documento=num_doc
+        )
+        db.session.add(nuevo_pago)
+        db.session.commit()
+        return redirect(url_for('descargar_kude_oficial', pago_id=nuevo_pago.id, token=token))
+
+    except Exception as e:
+        db.session.rollback()
+        print("Error crítico en registrar_pago_sifen:", str(e))
+        return f"""
+        <!DOCTYPE html>
+        <html lang="es">
+        <head><meta charset="UTF-8"><title>Error al emitir factura</title></head>
+        <body style="font-family: sans-serif; text-align: center; padding: 50px; background: #f4f6f9;">
+            <div style="background: white; max-width: 520px; margin: 0 auto; padding: 30px; border-radius: 8px; border-top: 5px solid #dc2626; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
+                <h2 style="color: #dc2626;">No se pudo procesar la emisión</h2>
+                <p style="color: #374151; font-size: 14px;">{html.escape(str(e))}</p>
+                <a href="/?token={html.escape(token)}&rol=secretaria&seccion=caja" style="display: inline-block; background: #800020; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; margin-top: 15px; font-weight: bold;">← Volver al Panel de Caja</a>
+            </div>
+        </body>
+        </html>
+        """, 200
 
 @app.route('/api/caja/descargar-kude/<int:pago_id>', methods=['GET'])
 def descargar_kude_oficial(pago_id):
