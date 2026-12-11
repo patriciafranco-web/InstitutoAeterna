@@ -86,6 +86,26 @@ def fecha_a_iso(valor):
         return f"{y}-{m}-{d}"
     return ""
 
+def _clave_fecha_hora(fecha_str, hora_str="00:00", desc=False):
+    texto = (fecha_str or "").strip()
+    m1 = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", texto)
+    if m1:
+        y, m, d = int(m1.group(3)), int(m1.group(2)), int(m1.group(1))
+    else:
+        m2 = re.match(r"^(\d{4})-(\d{2})-(\d{2})", texto)
+        if m2:
+            y, m, d = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
+        else:
+            y, m, d = (9999, 12, 31)
+
+    hora_limpia = normalizar_hora_turno(hora_str or "00:00")
+    mh = re.match(r"^(\d{1,2}):(\d{2})$", hora_limpia)
+    hh, mm = (int(mh.group(1)), int(mh.group(2))) if mh else (23, 59)
+
+    if desc:
+        return (-y, -m, -d, -hh, -mm)
+    return (y, m, d, hh, mm)
+
 def normalizar_hora_turno(valor):
     texto = (valor or '').strip()
     match = re.match(r'^(\d{1,2})\s*[:\s]\s*(\d{2})', texto)
@@ -1226,13 +1246,8 @@ def index():
         })
 
     def _clave_turno(item):
-        f_raw = (item.get("fecha_turno") or "").strip()
-        m_f = re.match(r"^(\d{2})/(\d{2})/(\d{4})$", f_raw)
-        fecha_ord = f"{m_f.group(3)}-{m_f.group(2)}-{m_f.group(1)}" if m_f else "9999-99-99"
-        hora_ord = normalizar_hora_turno(item.get("hora_turno") or "99:99")
-        estado = (item.get("estado_turno") or "").strip().lower()
-        prioridad_estado = 1 if estado in ("atendido", "cancelado") else 0
-        return (prioridad_estado, fecha_ord, hora_ord)
+        fh = _clave_fecha_hora(item.get("fecha_turno"), item.get("hora_turno"), desc=False)
+        return (fh, int(item.get("turno_id") or 0))
 
     agenda_items.sort(key=_clave_turno)
 
@@ -1261,7 +1276,15 @@ def index():
     hoy_str = hora_py.strftime('%d/%m/%Y')
     mes_anio_str = hora_py.strftime('%m/%Y')
 
-    pagos_db = PagoModel.query.all()
+    def _clave_pago(pago):
+        f_ord = _clave_fecha_hora(getattr(pago, "fecha", ""), "00:00", desc=True)
+        try:
+            num_int = int(str(getattr(pago, "numero_documento", "") or "0").strip())
+        except (TypeError, ValueError):
+            num_int = 0
+        return (f_ord, -num_int, -(int(getattr(pago, "id", 0) or 0)))
+
+    pagos_db = sorted(PagoModel.query.all(), key=_clave_pago)
     total_recaudado = sum(p.monto for p in pagos_db)
     total_recaudado_hoy = sum(p.monto for p in pagos_db if p.fecha == hoy_str)
     total_recaudado_mes = sum(
