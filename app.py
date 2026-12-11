@@ -1250,6 +1250,9 @@ def index():
         return (fh, int(item.get("turno_id") or 0))
 
     agenda_items.sort(key=_clave_turno)
+    estados_cerrados = {"atendido", "cancelado"}
+    agenda_pendientes = [it for it in agenda_items if (it.get("estado_turno") or "").strip().lower() not in estados_cerrados]
+    agenda_cerrados = [it for it in agenda_items if (it.get("estado_turno") or "").strip().lower() in estados_cerrados]
 
     paciente_actual = None
     if id_paciente:
@@ -1326,6 +1329,8 @@ def index():
         pre_data=pre_consulta_dict,
         pacientes=pacientes_db,
         agenda_items=agenda_items,
+        agenda_pendientes=agenda_pendientes,
+        agenda_cerrados=agenda_cerrados,
         turnos_paciente=turnos_paciente,
         pagos=pagos_db,
         total_recaudado=total_recaudado,
