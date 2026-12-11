@@ -2862,7 +2862,7 @@ def generar_orden_lab():
 MIFACTU_BASE_URL = os.getenv('MIFACTU_BASE_URL', 'https://mifactu.com.py')
 MIFACTU_RUC = os.getenv('MIFACTU_RUC', '80172292')
 MIFACTU_PASSWORD = os.getenv('MIFACTU_PASSWORD', '')
-MIFACTU_BASE_NUM_DOC = int(os.getenv('MIFACTU_BASE_NUM_DOC', '19'))
+MIFACTU_MIN_NUM_DOC = int(os.getenv('MIFACTU_MIN_NUM_DOC', '23'))
 
 MIFACTU_OPERATION_URL = f"{MIFACTU_BASE_URL.rstrip('/')}/api/operation"
 
@@ -2893,8 +2893,8 @@ def headers_mifactu(token_m):
         "Accept": "application/json"
     }
 
-def siguiente_numero_documento(establecimiento, punto_expedicion, token_m=None):
-    ultimo = max(19, int(MIFACTU_BASE_NUM_DOC))
+def siguiente_numero_documento(establecimiento, punto_expedicion, piso_minimo=0):
+    ultimo = int(piso_minimo or 0)
     pagos = PagoModel.query.filter_by(establecimiento=establecimiento, punto_expedicion=punto_expedicion).all()
     for p in pagos:
         try:
@@ -2992,15 +2992,18 @@ def registrar_pago_sifen():
 
         cdc_generado = None
         estado_sifen = "Error: no se pudo autenticar con MiFactu"
-        num_doc = "0000020"
+        num_doc = "0000024"
 
         try:
-            num_doc = siguiente_numero_documento(establecimiento, punto_expedicion)
+            num_candidato_int = int(siguiente_numero_documento(establecimiento, punto_expedicion, piso_minimo=MIFACTU_MIN_NUM_DOC))
         except Exception as num_err:
             db.session.rollback()
             print("Error calculando siguiente número de documento:", str(num_err))
+            num_candidato_int = max(24, int(MIFACTU_MIN_NUM_DOC) + 1)
 
+        num_doc = f"{num_candidato_int:07d}"
         token_mifactu = obtener_token_mifactu()
+
         if token_mifactu:
             payload_factura = {
                 "tipOpe": "1",
@@ -3069,29 +3072,40 @@ def registrar_pago_sifen():
                 payload_factura["iTipIDRec"] = 1
                 payload_factura["dNumIDRec"] = num_id_limpio
 
-            try:
-                res_mifactu = requests.post(
-                    MIFACTU_OPERATION_URL,
-                    json=payload_factura,
-                    headers=headers_mifactu(token_mifactu),
-                    timeout=15
-                )
-                try:
-                    resultado_json = res_mifactu.json()
-                except Exception:
-                    resultado_json = {}
+            for _ in range(20):
+                num_doc = f"{num_candidato_int:07d}"
+                payload_factura["dNumDoc"] = num_doc
 
-                if res_mifactu.status_code == 200 and resultado_json.get("status") == "success":
-                    cdc_generado = resultado_json.get("CDC") or "SIN-CDC"
-                    estado_sifen = "Procesando"
-                    nuevo = consultar_estado_mifactu(token_mifactu, establecimiento, punto_expedicion, num_doc, esperas=(2, 3))
-                    if nuevo:
-                        estado_sifen = nuevo
-                else:
-                    msg_api = resultado_json.get("message") or res_mifactu.text[:180] or "Error de validación"
+                try:
+                    res_mifactu = requests.post(
+                        MIFACTU_OPERATION_URL,
+                        json=payload_factura,
+                        headers=headers_mifactu(token_mifactu),
+                        timeout=15
+                    )
+                    try:
+                        resultado_json = res_mifactu.json()
+                    except Exception:
+                        resultado_json = {}
+
+                    if res_mifactu.status_code == 200 and resultado_json.get("status") == "success":
+                        cdc_generado = resultado_json.get("CDC") or "SIN-CDC"
+                        estado_sifen = "Procesando"
+                        nuevo = consultar_estado_mifactu(token_mifactu, establecimiento, punto_expedicion, num_doc, esperas=(2, 3))
+                        if nuevo:
+                            estado_sifen = nuevo
+                        break
+
+                    msg_api = str(resultado_json.get("message") or res_mifactu.text[:180] or "Error de validación")
+                    if any(k in msg_api.lower() for k in ("duplic", "existente", "ya existe", "utiliz", "numero", "número", "0100", "correlat")):
+                        num_candidato_int += 1
+                        continue
+
                     estado_sifen = f"Rechazado: {msg_api}"
-            except Exception as api_err:
-                estado_sifen = f"Error de red API: {str(api_err)}"
+                    break
+                except Exception as api_err:
+                    estado_sifen = f"Error de red API: {str(api_err)}"
+                    break
 
         if not cdc_generado:
             cdc_generado = "SIN-CDC"
