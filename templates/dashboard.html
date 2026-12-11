@@ -161,13 +161,15 @@
 
         <div class="container">
         {% if seccion == 'agenda_admision' %}
+            {% set lista_pend = agenda_pendientes if agenda_pendientes is defined else agenda_items %}
+            {% set lista_cerr = agenda_cerrados if agenda_cerrados is defined else [] %}
             <div class="box">
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
                     <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: var(--accent);">Agenda y Enlaces de Pre-Consulta</h3>
                     <a href="/?token={{ token }}&rol={{ rol }}&seccion=nuevo_paciente" class="btn">Agendar Nuevo Paciente</a>
                 </div>
 
-                {% if agenda_items %}
+                {% if lista_pend or lista_cerr %}
                 <div class="filtros-agenda">
                     <input type="text" id="filtro-busqueda" class="form-control" placeholder="Buscar por paciente, teléfono, médico o estado..." oninput="aplicarFiltrosAgenda()" style="max-width: 280px;">
                     <select id="filtro-medico" class="form-control" onchange="aplicarFiltrosAgenda()" style="max-width: 220px;">
@@ -181,10 +183,11 @@
                     <button type="button" class="filtro-chip" id="chip-proximos" onclick="setFiltroFecha('proximos')">Próximas fechas</button>
                 </div>
 
+                <h4 style="color: var(--accent); font-size: 12px; text-transform: uppercase; margin: 14px 0 6px 0;">Próximos y Pendientes ({{ lista_pend|length }})</h4>
                 <div style="overflow-x: auto;">
-                <table id="tabla-agenda-admision">
+                <table class="tabla-agenda-bloque">
                     <tr><th>Fecha y Hora</th><th>Paciente</th><th>Teléfono</th><th>Estado</th><th>Médico Asignado</th><th>Acciones</th></tr>
-                    {% for pat in agenda_items %}
+                    {% for pat in lista_pend %}
                     <tr class="fila-turno" data-fecha="{{ pat.fecha_turno or '' }}" data-medico="{{ pat.medico or '' }}" data-texto="{{ (pat.nombre ~ ' ' ~ (pat.telefono or '') ~ ' ' ~ (pat.medico or '') ~ ' ' ~ (pat.estado_turno or ''))|lower }}">
                         <td>
                             {% if pat.fecha_turno %}
@@ -215,6 +218,49 @@
                             </div>
                         </td>
                     </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 14px;">No hay turnos pendientes ni próximos.</td></tr>
+                    {% endfor %}
+                </table>
+                </div>
+
+                <h4 style="color: var(--text-secondary); font-size: 12px; text-transform: uppercase; margin: 24px 0 6px 0;">Atendidos y Cancelados ({{ lista_cerr|length }})</h4>
+                <div style="overflow-x: auto; opacity: 0.88;">
+                <table class="tabla-agenda-bloque">
+                    <tr><th>Fecha y Hora</th><th>Paciente</th><th>Teléfono</th><th>Estado</th><th>Médico Asignado</th><th>Acciones</th></tr>
+                    {% for pat in lista_cerr %}
+                    <tr class="fila-turno" data-fecha="{{ pat.fecha_turno or '' }}" data-medico="{{ pat.medico or '' }}" data-texto="{{ (pat.nombre ~ ' ' ~ (pat.telefono or '') ~ ' ' ~ (pat.medico or '') ~ ' ' ~ (pat.estado_turno or ''))|lower }}">
+                        <td>
+                            {% if pat.fecha_turno %}
+                                <div style="font-size: 11px; color: var(--text-secondary);">{{ pat.fecha_turno }}</div>
+                            {% endif %}
+                            <b class="hora-limpia">{{ pat.hora_turno }}</b>
+                            <div style="font-size: 11px; color: var(--text-secondary);">{{ pat.edad }} años · {{ pat.programa }}</div>
+                        </td>
+                        <td><b>{{ pat.nombre }}</b></td>
+                        <td>{{ pat.telefono or '—' }}</td>
+                        <td>
+                            <select class="form-control" onchange="cambiarEstadoTurno({{ pat.turno_id }}, this.value)" style="padding: 6px 8px; font-size: 12px; min-width: 140px;">
+                                {% for est_opt in ['Confirmado', 'En espera', 'En consulta', 'Atendido', 'Reprogramado', 'Cancelado'] %}
+                                <option value="{{ est_opt }}" {% if (pat.estado_turno or 'Confirmado') == est_opt %}selected{% endif %}>{{ est_opt }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td>{{ pat.medico }}</td>
+                        <td>
+                            <div class="acciones-celda">
+                                <button type="button" class="btn btn-wa" onclick="enviarWhatsAppPreConsulta('{{ pat.token_portal }}', '{{ pat.nombre }}', '{{ pat.telefono or '' }}')" style="padding: 6px 10px; font-size: 11px;">Link 360</button>
+                                <button type="button" class="btn btn-info" onclick="enviarRecordatorioCita('{{ pat.nombre }}', '{{ pat.telefono or '' }}', '{{ pat.fecha_turno or '' }}', '{{ pat.hora_turno }}', '{{ pat.medico }}', '{{ pat.token_portal }}')" style="padding: 6px 10px; font-size: 11px;">Recordar</button>
+                                <a href="/recepcion/imprimir-preconsulta/{{ pat.id }}?token={{ token }}" target="_blank" class="btn" style="padding: 6px 10px; font-size: 11px;">Preconsulta</a>
+                                <a href="/recepcion/editar-paciente/{{ pat.turno_id }}?token={{ token }}" class="btn btn-soft" style="padding: 6px 10px; font-size: 11px;">Editar</a>
+                                <form action="/api/admision/eliminar-paciente/{{ pat.turno_id }}?token={{ token }}" method="POST" style="margin: 0;" onsubmit="return confirm('¿Desea eliminar este turno de la agenda?');">
+                                    <button type="submit" class="btn btn-danger-soft" style="padding: 6px 10px; font-size: 11px;">Eliminar</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 14px;">No hay turnos atendidos ni cancelados.</td></tr>
                     {% endfor %}
                 </table>
                 </div>
@@ -367,13 +413,16 @@
             </div>
 
         {% elif seccion == 'agenda_medico' %}
+            {% set lista_pend_med = agenda_pendientes if agenda_pendientes is defined else agenda_items %}
+            {% set lista_cerr_med = agenda_cerrados if agenda_cerrados is defined else [] %}
             <div class="box">
                 <h3 style="margin-top: 0; font-size: 15px; color: var(--accent);">Mi Agenda de Turnos — {{ nombre_usuario }}</h3>
-                {% if agenda_items %}
+                {% if lista_pend_med or lista_cerr_med %}
+                <h4 style="color: var(--accent); font-size: 12px; text-transform: uppercase; margin: 14px 0 6px 0;">Próximos y Pendientes ({{ lista_pend_med|length }})</h4>
                 <div style="overflow-x: auto;">
                 <table>
                     <tr><th>Fecha y Hora</th><th>Paciente</th><th>Estado</th><th>Programa</th><th>Acción</th></tr>
-                    {% for pat in agenda_items %}
+                    {% for pat in lista_pend_med %}
                     <tr>
                         <td>
                             {% if pat.fecha_turno %}
@@ -388,6 +437,33 @@
                             <a href="/medico/atender/{{ pat.id }}?token={{ token }}&turno_id={{ pat.turno_id }}" class="btn" style="padding: 6px 12px; font-size: 11px;">Atender Paciente</a>
                         </td>
                     </tr>
+                    {% else %}
+                    <tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 14px;">No hay turnos pendientes ni próximos.</td></tr>
+                    {% endfor %}
+                </table>
+                </div>
+
+                <h4 style="color: var(--text-secondary); font-size: 12px; text-transform: uppercase; margin: 24px 0 6px 0;">Atendidos y Cancelados ({{ lista_cerr_med|length }})</h4>
+                <div style="overflow-x: auto; opacity: 0.88;">
+                <table>
+                    <tr><th>Fecha y Hora</th><th>Paciente</th><th>Estado</th><th>Programa</th><th>Acción</th></tr>
+                    {% for pat in lista_cerr_med %}
+                    <tr>
+                        <td>
+                            {% if pat.fecha_turno %}
+                                <div style="font-size: 11px; color: var(--text-secondary);">{{ pat.fecha_turno }}</div>
+                            {% endif %}
+                            <b class="hora-limpia">{{ pat.hora_turno }}</b>
+                        </td>
+                        <td>{{ pat.nombre }} ({{ pat.edad }} años)</td>
+                        <td><span class="badge-bordo">{{ pat.estado_turno or 'Confirmado' }}</span></td>
+                        <td>{{ pat.programa }}</td>
+                        <td>
+                            <a href="/medico/atender/{{ pat.id }}?token={{ token }}&turno_id={{ pat.turno_id }}" class="btn btn-soft" style="padding: 6px 12px; font-size: 11px;">Ver Expediente</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 14px;">No hay turnos atendidos ni cancelados.</td></tr>
                     {% endfor %}
                 </table>
                 </div>
@@ -1270,7 +1346,7 @@
         }
 
         function aplicarFiltrosAgenda() {
-            const filas = document.querySelectorAll('#tabla-agenda-admision .fila-turno');
+            const filas = document.querySelectorAll('.tabla-agenda-bloque .fila-turno');
             if (!filas.length) return;
             const q = (document.getElementById('filtro-busqueda')?.value || '').trim().toLowerCase();
             const med = (document.getElementById('filtro-medico')?.value || '').trim();
