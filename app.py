@@ -346,30 +346,75 @@ with app.app_context():
         print("Migración de turnos omitida/error:", mig_turno_err)
 
 # ==========================================
-# LABORATORIOS AETERNA
+# LABORATORIOS AETERNA (CASILLAS SEPARADAS)
 # ==========================================
 LABORATORIOS_AETERNA = {
     "Metabólico y Base": [
-        "Glucemia en ayunas", "Hemoglobina glicosilada (HbA1c)", "Insulina en ayunas (para calcular HOMA-IR)",
-        "Índice Triglicéridos / Glucosa (TyG)", "Índice HOMA-IR",
-        "Colesterol total, HDL, LDL y no-HDL", "Triglicéridos", "TGO/AST, TGP/ALT, GGT y fosfatasa alcalina",
-        "Bilirrubinas y albúmina", "Urea, creatinina con tasa de filtración estimada y ácido úrico",
-        "Sodio, potasio, calcio, magnesio y fósforo", "Uroanálisis y relación albúmina/creatinina en orina", "Tiempo de coagulación"
+        "Glucemia en ayunas",
+        "Hemoglobina glicosilada (HbA1c)",
+        "Insulina en ayunas (para calcular HOMA-IR)",
+        "Índice Triglicéridos / Glucosa (TyG)",
+        "Índice HOMA-IR",
+        "Colesterol total",
+        "HDL",
+        "LDL",
+        "Colesterol no-HDL",
+        "Triglicéridos",
+        "TGO/AST",
+        "TGP/ALT",
+        "GGT",
+        "Fosfatasa alcalina",
+        "Bilirrubinas",
+        "Albúmina",
+        "Urea",
+        "Creatinina",
+        "Filtrado glomerular estimado",
+        "Ácido úrico",
+        "Sodio",
+        "Potasio",
+        "Calcio",
+        "Magnesio",
+        "Fósforo",
+        "Uroanálisis",
+        "Relación albúmina/creatinina en orina",
+        "Hemograma completo",
+        "Coagulograma",
+        "Tiempo de coagulación"
     ],
     "Digestivo y Funcional": [
-        "Enfermedad celíaca (mapeo)", "Coprológico funcional de heces", "Parasitológico seriado",
-        "Antígeno fecal para Helicobacter pylori", "Test de aire espirado para hidrógeno y metano", "Calprotectina fecal"
+        "Enfermedad celíaca (mapeo)",
+        "Coprológico funcional de heces",
+        "Parasitológico seriado",
+        "Antígeno fecal para Helicobacter pylori",
+        "Test de aire espirado para hidrógeno y metano",
+        "Calprotectina fecal"
     ],
     "Hormonal Masculino y Femenino": [
-        "Testosterona total y libre", "DHEA-S", "Cortisol sanguíneo", "LH y FSH", "Estradiol", "Progesterona", "Prolactina", "TSH y T4 libre"
+        "Testosterona total y libre",
+        "DHEA-S",
+        "Cortisol sanguíneo",
+        "LH y FSH",
+        "Estradiol",
+        "Progesterona",
+        "Prolactina",
+        "TSH y T4 libre"
     ],
     "Vitaminas, Minerales, Electrolitos e Inflamación": [
-        "Vitamina D (25-OH)", "Vitamina B12", "Ácido fólico (folato)", "Ferritina y Hierro sérico", "Saturación de transferrina",
-        "Magnesio eritrocitario y Zinc", "Dosaje de electrolitos y oligoelementos: selenio, zinc, cloro, manganeso y boro",
-        "Hemograma completo & PCR ultrasensible", "NT-proBNP", "Riesgo Cardiometabólico (Lp(a), ApoB, Fibrinógeno, Homocisteína, Cistatina C)"
+        "Vitamina D (25-OH)",
+        "Vitamina B12",
+        "Ácido fólico (folato)",
+        "Ferritina y Hierro sérico",
+        "Saturación de transferrina",
+        "Magnesio eritrocitario y Zinc",
+        "Dosaje de electrolitos y oligoelementos: selenio, zinc, cloro, manganeso y boro",
+        "PCR ultrasensible",
+        "NT-proBNP",
+        "Riesgo Cardiometabólico (Lp(a), ApoB, Fibrinógeno, Homocisteína, Cistatina C)"
     ],
     "Avanzados (Complejidad Alta)": [
-        "Curva de tolerancia a la glucosa con insulina (0, 60, 120 min)", "Nutrientes y Antioxidantes (Omega-3)", "Intestino y Microbiota (Secuenciación de microbiota)"
+        "Curva de tolerancia a la glucosa con insulina (0, 60, 120 min)",
+        "Nutrientes y Antioxidantes (Omega-3)",
+        "Intestino y Microbiota (Secuenciación de microbiota)"
     ]
 }
 
@@ -2542,8 +2587,38 @@ def reporte_laboratorios(id_paciente):
     return render_template_string(html_reporte, p=p, biomarcadores=biomarcadores)
 
 # ==========================================
-# REQUERIMIENTO 04: RECETAS ELECTRÓNICAS (A5 Y A4)
+# REQUERIMIENTO 04: RECETAS ELECTRÓNICAS (A5 Y A4) + REIMPRESIÓN / DUPLICADO
 # ==========================================
+def _render_receta_membretada(p, nombre_medico, texto_base, formato, id_receta_qr, fecha_mostrar, auto_print=True):
+    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
+    url_validacion = f"{request.host_url}validar/{id_receta_qr}"
+    qr = qrcode.QRCode(box_size=5, border=3)
+    qr.add_data(url_validacion)
+    qr.make(fit=True)
+    img_qr = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img_qr.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+    texto_receta_html = html.escape(texto_base).replace('\n', '<br>')
+    texto_imprimir = (
+        f"<b>INDICACIONES Y PRESCRIPCIÓN MÉDICA ({formato}) — Fecha: {html.escape(fecha_mostrar)}:</b><br><br>"
+        f"{texto_receta_html}"
+    )
+
+    return render_template(
+        'receta_membretada.html',
+        p=p,
+        nombre_usuario=nombre_firma_medico,
+        especialidad_medico=especialidad_medico,
+        reg_profesional_medico=reg_profesional_medico,
+        qr_base64=qr_base64,
+        texto_imprimir=texto_imprimir,
+        fecha_emision=fecha_mostrar,
+        formato=formato,
+        auto_print=auto_print
+    )
+
 @app.route('/medico/imprimir-receta/<id_paciente>', methods=['GET', 'POST'])
 def imprimir_receta(id_paciente):
     token, resp_error = verificar_sesion_y_rol(('medico',))
@@ -2565,44 +2640,22 @@ def imprimir_receta(id_paciente):
         texto_base = p.receta_texto or ''
         
     nombre_medico = session.get(f'nombre_{token}', 'Dr. Pedro Calabrese')
-    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
-
+    fecha_hoy = datetime.date.today().strftime('%d/%m/%Y')
     id_receta = str(uuid.uuid4())
-    url_validacion = f"{request.host_url}validar/{id_receta}"
-    
-    qr = qrcode.QRCode(box_size=5, border=3)
-    qr.add_data(url_validacion)
-    qr.make(fit=True)
-    img_qr = qr.make_image(fill_color="black", back_color="white")
-    
-    buffer = io.BytesIO()
-    img_qr.save(buffer, format="PNG")
-    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
     
     nueva_receta = RecetaModel(
         id_receta=id_receta,
         id_paciente=p.id,
         nombre_paciente=p.nombre,
         nombre_medico=nombre_medico,
-        fecha=datetime.date.today().strftime('%d/%m/%Y'),
+        fecha=fecha_hoy,
         contenido_receta=texto_base,
         estado="Emitida"
     )
     db.session.add(nueva_receta)
     db.session.commit()
     
-    texto_receta_html = html.escape(texto_base).replace('\n', '<br>')
-    texto_imprimir = f"<b>INDICACIONES Y PRESCRIPCIÓN MÉDICA ({formato}):</b><br><br>{texto_receta_html}"
-    
-    return render_template('receta_membretada.html', 
-                           p=p, 
-                           nombre_usuario=nombre_firma_medico,
-                           especialidad_medico=especialidad_medico,
-                           reg_profesional_medico=reg_profesional_medico,
-                           qr_base64=qr_base64,
-                           texto_imprimir=texto_imprimir,
-                           formato=formato,
-                           auto_print=True)
+    return _render_receta_membretada(p, nombre_medico, texto_base, formato, id_receta, fecha_hoy, auto_print=True)
 
 @app.route('/medico/reimprimir-receta/<id_receta>', methods=['GET'])
 def reimprimir_receta(id_receta):
@@ -2622,38 +2675,58 @@ def reimprimir_receta(id_receta):
     if not p:
         return "Paciente no encontrado", 404
 
-    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(receta.nombre_medico, p)
-
-    url_validacion = f"{request.host_url}validar/{receta.id_receta}"
-    qr = qrcode.QRCode(box_size=5, border=3)
-    qr.add_data(url_validacion)
-    qr.make(fit=True)
-    img_qr = qr.make_image(fill_color="black", back_color="white")
-
-    buffer = io.BytesIO()
-    img_qr.save(buffer, format="PNG")
-    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-
+    fecha_reimpresion = datetime.date.today().strftime('%d/%m/%Y')
     texto_base = receta.contenido_receta or p.receta_texto or ''
-    texto_receta_html = html.escape(texto_base).replace('\n', '<br>')
-    texto_imprimir = (
-        f"<b>INDICACIONES Y PRESCRIPCIÓN MÉDICA ({formato}) — Emitida el {html.escape(receta.fecha)}:</b><br><br>"
-        f"{texto_receta_html}"
-    )
-
     auto_print = request.args.get('imprimir') == '1'
 
-    return render_template(
-        'receta_membretada.html',
-        p=p,
-        nombre_usuario=nombre_firma_medico,
-        especialidad_medico=especialidad_medico,
-        reg_profesional_medico=reg_profesional_medico,
-        qr_base64=qr_base64,
-        texto_imprimir=texto_imprimir,
-        formato=formato,
+    return _render_receta_membretada(
+        p,
+        receta.nombre_medico or session.get(f'nombre_{token}', 'Dr. Pedro Calabrese'),
+        texto_base,
+        formato,
+        receta.id_receta,
+        fecha_reimpresion,
         auto_print=auto_print
     )
+
+@app.route('/medico/duplicar-receta/<id_receta>', methods=['GET', 'POST'])
+def duplicar_receta(id_receta):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+
+    receta_orig = RecetaModel.query.filter_by(id_receta=id_receta).first()
+    if not receta_orig:
+        return "Receta no encontrada", 404
+
+    p = PacienteModel.query.filter_by(id=receta_orig.id_paciente).first()
+    if not p:
+        return "Paciente no encontrado", 404
+
+    formato = (request.args.get('formato') or 'A5').upper()
+    if formato not in ('A5', 'A4'):
+        formato = 'A5'
+
+    texto_base = receta_orig.contenido_receta or p.receta_texto or ''
+    p.receta_texto = texto_base
+
+    nombre_medico = session.get(f'nombre_{token}', receta_orig.nombre_medico or 'Dr. Pedro Calabrese')
+    fecha_hoy = datetime.date.today().strftime('%d/%m/%Y')
+    nueva_id = str(uuid.uuid4())
+
+    nueva_receta = RecetaModel(
+        id_receta=nueva_id,
+        id_paciente=p.id,
+        nombre_paciente=p.nombre,
+        nombre_medico=nombre_medico,
+        fecha=fecha_hoy,
+        contenido_receta=texto_base,
+        estado="Emitida"
+    )
+    db.session.add(nueva_receta)
+    db.session.commit()
+
+    return _render_receta_membretada(p, nombre_medico, texto_base, formato, nueva_id, fecha_hoy, auto_print=True)
 
 @app.route('/validar/<id_receta>', methods=['GET', 'POST'])
 def validar_receta(id_receta):
@@ -2822,8 +2895,40 @@ def editar_examen_lab(id_estudio):
     return redirect(url_for('index', token=token, rol='medico', seccion='examenes_lab', id=id_paciente))
 
 # ==========================================
-# REQUERIMIENTO 02: CAMPO LIBRE EN PEDIDOS DE LABORATORIO (ACTUALIZADO)
+# REQUERIMIENTO 02: PEDIDOS DE LABORATORIO + REIMPRESIÓN / DUPLICADO
 # ==========================================
+def _render_orden_lab_membretada(p, nombre_medico, estudios_texto_plano, fecha_mostrar):
+    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
+    lista_est = [x.strip() for x in (estudios_texto_plano or '').split(',') if x.strip()]
+
+    texto_orden = f"<b>SOLICITUD DE EXÁMENES LABORATORIALES (AETERNA) — Fecha: {html.escape(fecha_mostrar)}:</b><br><br>"
+    for i, est in enumerate(lista_est, 1):
+        texto_orden += f"{i}. {html.escape(est)}<br>"
+    texto_orden += "<br><b>Motivo / Diagnóstico:</b> Control Clínico, Perfil Avanzado y Mapeo Metabólico Aeterna."
+
+    id_orden = str(uuid.uuid4())
+    url_validacion = f"{request.host_url}validar/{id_orden}"
+    qr = qrcode.QRCode(box_size=5, border=3)
+    qr.add_data(url_validacion)
+    qr.make(fit=True)
+    img_qr = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img_qr.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+    return render_template(
+        'receta_membretada.html',
+        p=p,
+        nombre_usuario=nombre_firma_medico,
+        especialidad_medico=especialidad_medico,
+        reg_profesional_medico=reg_profesional_medico,
+        qr_base64=qr_base64,
+        texto_imprimir=texto_orden,
+        fecha_emision=fecha_mostrar,
+        formato='A5',
+        auto_print=True
+    )
+
 @app.route('/api/medico/generar-orden-lab', methods=['POST'])
 def generar_orden_lab():
     token, resp_error = verificar_sesion_y_rol(('medico',))
@@ -2839,7 +2944,6 @@ def generar_orden_lab():
         return "Paciente no encontrado", 404
         
     nombre_medico = session.get(f'nombre_{token}', 'Dr. Pedro Calabrese')
-    nombre_firma_medico, especialidad_medico, reg_profesional_medico = obtener_datos_profesional(nombre_medico, p)
     
     if estudio_libre:
         estudios_seleccionados.append(f"{estudio_libre}")
@@ -2847,15 +2951,11 @@ def generar_orden_lab():
     if not estudios_seleccionados:
         return "No se seleccionó ningún estudio.", 400
         
-    texto_orden = "<b>SOLICITUD DE EXÁMENES LABORATORIALES (AETERNA):</b><br><br>"
-    for i, est in enumerate(estudios_seleccionados, 1):
-        texto_orden += f"{i}. {est}<br>"
-    texto_orden += "<br><b>Motivo / Diagnóstico:</b> Control Clínico, Perfil Avanzado y Mapeo Metabólico Aeterna."
-    
+    fecha_hoy = datetime.date.today().strftime('%d/%m/%Y')
     estudios_texto_plano = ", ".join(estudios_seleccionados)
     nueva_orden = EstudioSolicitadoModel(
         id_paciente=id_paciente,
-        fecha=datetime.date.today().strftime('%d/%m/%Y'),
+        fecha=fecha_hoy,
         medico=nombre_medico,
         estudios_texto=estudios_texto_plano,
         estado="Impreso"
@@ -2863,25 +2963,41 @@ def generar_orden_lab():
     db.session.add(nueva_orden)
     db.session.commit()
     
-    id_orden = str(uuid.uuid4())
-    url_validacion = f"{request.host_url}validar/{id_orden}"
-    qr = qrcode.QRCode(box_size=5, border=3)
-    qr.add_data(url_validacion)
-    qr.make(fit=True)
-    img_qr = qr.make_image(fill_color="black", back_color="white")
-    buffer = io.BytesIO()
-    img_qr.save(buffer, format="PNG")
-    qr_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-    
-    return render_template('receta_membretada.html', 
-                           p=p, 
-                           nombre_usuario=nombre_firma_medico,
-                           especialidad_medico=especialidad_medico,
-                           reg_profesional_medico=reg_profesional_medico,
-                           qr_base64=qr_base64,
-                           texto_imprimir=texto_orden,
-                           formato='A5',
-                           auto_print=True)
+    return _render_orden_lab_membretada(p, nombre_medico, estudios_texto_plano, fecha_hoy)
+
+@app.route('/medico/reimprimir-orden-lab/<int:id_orden>', methods=['GET'])
+def reimprimir_orden_lab(id_orden):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+
+    orden = EstudioSolicitadoModel.query.get_or_404(id_orden)
+    p = PacienteModel.query.filter_by(id=orden.id_paciente).first_or_404()
+    fecha_reimpresion = datetime.date.today().strftime('%d/%m/%Y')
+    return _render_orden_lab_membretada(p, orden.medico or session.get(f'nombre_{token}', 'Dr. Pedro Calabrese'), orden.estudios_texto, fecha_reimpresion)
+
+@app.route('/medico/duplicar-orden-lab/<int:id_orden>', methods=['GET', 'POST'])
+def duplicar_orden_lab(id_orden):
+    token, resp_error = verificar_sesion_y_rol(('medico',))
+    if not token:
+        return resp_error
+
+    orden_orig = EstudioSolicitadoModel.query.get_or_404(id_orden)
+    p = PacienteModel.query.filter_by(id=orden_orig.id_paciente).first_or_404()
+    nombre_medico = session.get(f'nombre_{token}', orden_orig.medico or 'Dr. Pedro Calabrese')
+    fecha_hoy = datetime.date.today().strftime('%d/%m/%Y')
+
+    nueva_orden = EstudioSolicitadoModel(
+        id_paciente=orden_orig.id_paciente,
+        fecha=fecha_hoy,
+        medico=nombre_medico,
+        estudios_texto=orden_orig.estudios_texto,
+        estado="Impreso"
+    )
+    db.session.add(nueva_orden)
+    db.session.commit()
+
+    return _render_orden_lab_membretada(p, nombre_medico, orden_orig.estudios_texto, fecha_hoy)
 
 # ==========================================
 # INTEGRACIÓN REAL CON API MIFACTU (SIFEN)
