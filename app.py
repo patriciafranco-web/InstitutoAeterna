@@ -474,18 +474,38 @@ FIRMAS_RECETA_DB = {
         "especialidad": "Ortopedia y Traumatología",
         "registro": "RP: 5661"
     },
-    "ximena.ruiz": {
-        "nombre_firma": "Lic. Ximena Ruiz",
-        "especialidad": "Nutricionista Clínica & Longevidad",
-        "registro": "RP: 4125"
+    "fatima.lopez": {
+        "nombre_firma": "Dra. Fátima López",
+        "especialidad": "Traumatología y Ortopedia",
+        "registro": "RP: 9423"
     },
     "romina.espinola": {
         "nombre_firma": "Dra. Romina Espinola",
         "especialidad": "",
         "registro": "RP: 18.193"
+    },
+    "ximena.ruiz": {
+        "nombre_firma": "Lic. Ximena Ruiz",
+        "especialidad": "Nutricionista Clínica & Longevidad",
+        "registro": "RP: 4125-Ln"
+    },
+    "belen.romero": {
+        "nombre_firma": "Lic. Belén Romero",
+        "especialidad": "Nutrición Clínica",
+        "registro": "RP: 7106-Ln"
+    },
+    "alfredo.estigarribia": {
+        "nombre_firma": "Dr. Alfredo Estigarribia",
+        "especialidad": "Odontología del Sueño",
+        "registro": "RP: 4954-OD"
     }
 }
+```[cite: 9]
 
+### 2. En `_formatear_registro_limpio` (`app.py`)
+Asegurate de que respete guiones o letras como `Ln` o `OD` sin borrarlos:
+
+```python
 def _formatear_registro_limpio(valor):
     texto = (valor or "").strip()
     if not texto:
