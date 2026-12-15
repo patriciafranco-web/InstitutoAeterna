@@ -500,12 +500,7 @@ FIRMAS_RECETA_DB = {
         "registro": "RP: 4954-OD"
     }
 }
-```[cite: 9]
 
-### 2. En `_formatear_registro_limpio` (`app.py`)
-Asegurate de que respete guiones o letras como `Ln` o `OD` sin borrarlos:
-
-```python
 def _formatear_registro_limpio(valor):
     texto = (valor or "").strip()
     if not texto:
