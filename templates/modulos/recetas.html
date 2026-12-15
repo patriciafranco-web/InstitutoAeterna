@@ -79,27 +79,37 @@
 
     <div class="box" style="margin-top: 25px;">
         <h4 style="color: var(--accent); font-size: 12.5px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;">Historial de Recetas Emitidas para este Paciente</h4>
+        <div style="overflow-x: auto;">
         <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
             <thead>
                 <tr style="border-bottom: 1px solid var(--border); color: var(--text-secondary);">
-                    <th style="padding: 8px; width: 15%;">Fecha</th>
-                    <th style="padding: 8px; width: 25%;">Médico Emisor</th>
-                    <th style="padding: 8px; width: 45%;">Contenido / Estado</th>
-                    <th style="padding: 8px; width: 15%; text-align: center;">Acción</th>
+                    <th style="padding: 8px; width: 13%;">Fecha</th>
+                    <th style="padding: 8px; width: 20%;">Médico Emisor</th>
+                    <th style="padding: 8px; width: 35%;">Contenido / Estado</th>
+                    <th style="padding: 8px; width: 32%; text-align: right;">Acciones</th>
                 </tr>
             </thead>
             <tbody>
                 {% if recetas_paciente_actual %}
-                    {% for r in recetas_paciente_actual %}
+                    {% for r in recetas_paciente_actual|reverse %}
                     <tr style="border-bottom: 1px solid var(--border);">
                         <td style="padding: 8px;"><b>{{ r.fecha }}</b></td>
                         <td style="padding: 8px;">{{ r.nombre_medico }}</td>
                         <td style="padding: 8px; color: var(--text-secondary);">
                             <span style="color: var(--text-primary);">Receta Electrónica (UUID: {{ r.id_receta[:8] }}...)</span><br>
+                            {% if r.contenido_receta %}
+                            <div style="font-size: 11px; color: var(--text-secondary); max-height: 44px; overflow: hidden; white-space: pre-line; margin-top: 3px;">{{ r.contenido_receta }}</div>
+                            {% endif %}
                             Estado: {% if r.estado == 'Emitida' %}<span style="color: var(--success); font-weight: bold;">Activa</span>{% else %}<span style="color: var(--warning); font-weight: bold;">Dispensada</span>{% endif %}
                         </td>
-                        <td style="padding: 8px; text-align: center;">
-                            <a href="/validar/{{ r.id_receta }}" target="_blank" class="badge-bordo" style="padding: 4px 8px; font-size: 10.5px;">Ver QR ↗</a>
+                        <td style="padding: 8px; text-align: right;">
+                            <div style="display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap;">
+                                <button type="button" class="btn btn-soft" style="padding: 4px 8px; font-size: 10.5px;" data-receta="{{ (r.contenido_receta or '') | e }}" onclick="cargarTextoEnEditor(this.getAttribute('data-receta'))">Cargar</button>
+                                <a href="/medico/reimprimir-receta/{{ r.id_receta }}?token={{ token }}&formato=A5&imprimir=1" target="_blank" class="btn" style="padding: 4px 8px; font-size: 10.5px;">A5 Hoy</a>
+                                <a href="/medico/reimprimir-receta/{{ r.id_receta }}?token={{ token }}&formato=A4&imprimir=1" target="_blank" class="btn" style="background: #059669; padding: 4px 8px; font-size: 10.5px;">A4 Hoy</a>
+                                <a href="/medico/duplicar-receta/{{ r.id_receta }}?token={{ token }}&formato=A5" target="_blank" class="btn btn-info" style="padding: 4px 8px; font-size: 10.5px;">Duplicar</a>
+                                <a href="/validar/{{ r.id_receta }}" target="_blank" class="badge-bordo" style="padding: 4px 8px; font-size: 10.5px;">QR ↗</a>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -108,6 +118,7 @@
                 {% endif %}
             </tbody>
         </table>
+        </div>
     </div>
 </div>
 
@@ -126,13 +137,18 @@
         }
     }
 
+    function cargarTextoEnEditor(texto) {
+        const textarea = document.getElementById('inputRecetaTexto');
+        if (textarea) {
+            textarea.value = texto || '';
+            textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        actualizarPrevisualizacion(texto || '');
+    }
+
     function cargarPlantillaReceta(select) {
         if (select && select.value) {
-            const textarea = document.getElementById('inputRecetaTexto');
-            if (textarea) {
-                textarea.value = select.value;
-            }
-            actualizarPrevisualizacion(select.value);
+            cargarTextoEnEditor(select.value);
         }
     }
 
